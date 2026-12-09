@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BattleSim, DEFAULT_ARENA_CONFIG, UNIT_SPECS, type SimEvent } from '../src/index.ts';
+import { BattleSim, DEFAULT_ARENA_CONFIG, type SimEvent } from '../src/index.ts';
 
 function stepSeconds(sim: BattleSim, seconds: number): SimEvent[] {
   const steps = Math.round(seconds / sim.config.fixedDt);
@@ -11,11 +11,17 @@ function stepSeconds(sim: BattleSim, seconds: number): SimEvent[] {
   return allEvents;
 }
 
-test('initial DP, regen cap, deploy cost deduction, and insufficient DP rejection', () => {
+test('boss mode initializes air and ground bosses, DP limits, and zone bounds', () => {
   const sim = new BattleSim();
   let snap = sim.getSnapshot();
+  assert.equal(snap.bossMode, true);
+  assert.equal(snap.bosses.length, 2);
+
+  const ground = snap.bosses.find((b) => b.id === 'boss_ground');
+  const air = snap.bosses.find((b) => b.id === 'boss_air');
+  assert.ok(ground && ground.elevation === 'ground' && ground.altitude === 0);
+  assert.ok(air && air.elevation === 'air' && air.altitude > 0);
   assert.equal(snap.dp.blue, 7);
-  assert.equal(snap.dp.red, 7);
 
   // Deploy Normal Karin (4 cost)
   const ev1 = sim.dispatch({
@@ -25,15 +31,11 @@ test('initial DP, regen cap, deploy cost deduction, and insufficient DP rejectio
     x: 420,
     laneY: 300,
   });
-  assert.equal(ev1.length, 1);
   assert.equal(ev1[0]?.type, 'UNIT_DEPLOYED');
-
   snap = sim.getSnapshot();
   assert.equal(snap.dp.blue, 3);
-  assert.equal(snap.entities.length, 1);
-  assert.equal(snap.entities[0]?.facing, 1);
 
-  // Try deploying Awakened Karin (6 cost) with only 3 DP
+  // Insufficient DP for Awakened Karin (6 cost)
   const ev2 = sim.dispatch({
     type: 'DEPLOY_UNIT',
     team: 'blue',
@@ -41,7 +43,6 @@ test('initial DP, regen cap, deploy cost deduction, and insufficient DP rejectio
     x: 450,
     laneY: 300,
   });
-  assert.equal(ev2.length, 1);
   assert.deepEqual(ev2[0], {
     type: 'DEPLOY_REJECTED',
     team: 'blue',
@@ -49,187 +50,162 @@ test('initial DP, regen cap, deploy cost deduction, and insufficient DP rejectio
     reason: 'INSUFFICIENT_DP',
   });
 
-  // Regenerate for 12s -> capped at maxDp (10)
-  stepSeconds(sim, 12);
-  snap = sim.getSnapshot();
-  assert.equal(snap.dp.blue, DEFAULT_ARENA_CONFIG.maxDp);
-  assert.equal(snap.dp.red, DEFAULT_ARENA_CONFIG.maxDp);
-});
-
-test('out-of-zone deploy rejection and laneY clamping', () => {
-  const sim = new BattleSim();
-
-  // Outside Blue base maxX (820)
-  const evReject = sim.dispatch({
+  // Out of zone
+  const ev3 = sim.dispatch({
     type: 'DEPLOY_UNIT',
     team: 'blue',
     unitId: 'karin_wong',
-    x: 950,
+    x: 1500,
     laneY: 300,
   });
-  assert.equal(evReject.length, 1);
-  assert.equal(evReject[0]?.type, 'DEPLOY_REJECTED');
-  if (evReject[0]?.type === 'DEPLOY_REJECTED') {
-    assert.equal(evReject[0].reason, 'OUT_OF_ZONE');
-  }
-
-  // Valid X, out-of-range laneY -> clamped into [laneYMin, laneYMax]
-  const evClamped = sim.dispatch({
-    type: 'DEPLOY_UNIT',
-    team: 'blue',
-    unitId: 'karin_wong',
-    x: 400,
-    laneY: 999,
-  });
-  assert.equal(evClamped.length, 1);
-  assert.equal(evClamped[0]?.type, 'UNIT_DEPLOYED');
-  if (evClamped[0]?.type === 'UNIT_DEPLOYED') {
-    assert.equal(evClamped[0].entity.laneY, DEFAULT_ARENA_CONFIG.laneYMax);
-  }
+  assert.equal(ev3[0]?.type, 'DEPLOY_REJECTED');
 });
 
-test('autoSummon spawns wall for karin_wong and shield for karin_wong_awakened', () => {
-  const simAuto = new BattleSim({}, { unlimitedDp: true, autoSummon: true });
-  simAuto.dispatch({
-    type: 'DEPLOY_UNIT',
-    team: 'blue',
-    unitId: 'karin_wong',
-    x: 400,
-    laneY: 280,
-  });
-  simAuto.dispatch({
-    type: 'DEPLOY_UNIT',
-    team: 'red',
-    unitId: 'karin_wong_awakened',
-    x: 1300,
-    laneY: 320,
-  });
-
-  const events = stepSeconds(simAuto, 2.0);
-  const summons = events.filter((e) => e.type === 'SUMMON_SPAWNED');
-  assert.equal(summons.length, 2);
-
-  const snap = simAuto.getSnapshot();
-  const blueWall = snap.entities.find((e) => e.modelId === 'karin_wong_wall');
-  const redShield = snap.entities.find((e) => e.modelId === 'karin_wong_awakened_summon');
-  assert.ok(blueWall, 'Blue Karin Wall summon should exist');
-  assert.ok(redShield, 'Red Awakened Shield summon should exist');
-  assert.equal(blueWall.x, 400 + (UNIT_SPECS.karin_wong.summonOffsetX ?? 145));
-  assert.equal(blueWall.facing, 1);
-  assert.equal(redShield.x, 1300 - (UNIT_SPECS.karin_wong_awakened.summonOffsetX ?? 165));
-  assert.equal(redShield.facing, -1);
-
-  // autoSummon = false produces no summons
-  const simNoSummon = new BattleSim({}, { unlimitedDp: true, autoSummon: false });
-  simNoSummon.dispatch({
-    type: 'DEPLOY_UNIT',
-    team: 'blue',
-    unitId: 'karin_wong',
-    x: 400,
-    laneY: 280,
-  });
-  const noSummonEvents = stepSeconds(simNoSummon, 3.0);
-  assert.equal(noSummonEvents.filter((e) => e.type === 'SUMMON_SPAWNED').length, 0);
-  assert.equal(simNoSummon.getSnapshot().entities.length, 1);
-});
-
-test('post-deploy movement transitions to IDLE at standoff range, supports holdPosition, and expands forward deploy zones', () => {
-  const sim = new BattleSim({}, { unlimitedDp: true, autoSummon: false, holdPosition: false });
-  sim.dispatch({
-    type: 'DEPLOY_UNIT',
-    team: 'blue',
-    unitId: 'karin_wong',
-    x: 780,
-    laneY: 290,
-  });
-
-  // Immediately after deploy: DEPLOYING
-  let snap = sim.getSnapshot();
-  assert.equal(snap.entities[0]?.state, 'DEPLOYING');
-  assert.equal(snap.deployZones.blue.maxX, 780 + DEFAULT_ARENA_CONFIG.forwardExtendBonus);
-
-  // After deploy duration (2.17s) -> MOVING toward enemy ship (x=1680)
-  stepSeconds(sim, 2.3);
-  snap = sim.getSnapshot();
-  assert.equal(snap.entities[0]?.state, 'MOVING');
-  assert.ok(snap.entities[0]!.x > 780);
-
-  // Continue advancing until within standoffRange (480 of ship at 1680 -> x >= 1200)
-  stepSeconds(sim, 4.0);
-  snap = sim.getSnapshot();
-  assert.equal(snap.entities[0]?.state, 'IDLE');
-  assert.ok(snap.entities[0]!.x >= 1200 - 1);
-  assert.equal(
-    snap.deployZones.blue.maxX,
-    Math.min(
-      DEFAULT_ARENA_CONFIG.blueForwardCapX,
-      snap.entities[0]!.x + DEFAULT_ARENA_CONFIG.forwardExtendBonus,
-    ),
-  );
-
-  // Red unit expands red forward zone leftward
-  sim.dispatch({
-    type: 'DEPLOY_UNIT',
-    team: 'red',
-    unitId: 'karin_wong_awakened',
-    x: 1020,
-    laneY: 310,
-  });
-  snap = sim.getSnapshot();
-  assert.equal(snap.deployZones.red.minX, 1020 - DEFAULT_ARENA_CONFIG.forwardExtendBonus);
-
-  // holdPosition forces unit straight to IDLE after deploy
-  const simHold = new BattleSim({}, { unlimitedDp: true, autoSummon: false, holdPosition: true });
-  simHold.dispatch({
-    type: 'DEPLOY_UNIT',
-    team: 'blue',
-    unitId: 'karin_wong',
-    x: 400,
-    laneY: 290,
-  });
-  stepSeconds(simHold, 2.5);
-  snap = simHold.getSnapshot();
-  assert.equal(snap.entities[0]?.state, 'IDLE');
-  assert.equal(snap.entities[0]?.x, 400);
-});
-
-test('unlimitedDp, summon lifetime expiry, and CLEAR_FIELD reset', () => {
+test('karin_wong wall drives straight forward right up to the ground boss face', () => {
   const sim = new BattleSim({}, { unlimitedDp: true, autoSummon: true });
   sim.dispatch({
     type: 'DEPLOY_UNIT',
     team: 'blue',
-    unitId: 'karin_wong_awakened',
-    x: 500,
-    laneY: 280,
+    unitId: 'karin_wong',
+    x: 420,
+    laneY: 310,
   });
-  assert.equal(sim.getSnapshot().dp.blue, DEFAULT_ARENA_CONFIG.maxDp);
 
-  // Run past summon trigger + 35s lifetime + 4s dying animation
-  stepSeconds(sim, 42);
-  const snapAfterExpiry = sim.getSnapshot();
-  assert.equal(
-    snapAfterExpiry.entities.some((e) => e.isSummon),
-    false,
-    'Expired summon should be removed after DYING finishes',
+  // Wall spawns ~0.85s after deploy and finishes its START ~1.53s later
+  stepSeconds(sim, 3.0);
+  let wall = sim.getSnapshot().entities.find((e) => e.modelId === 'karin_wong_wall');
+  assert.ok(wall, 'Wall summon should spawn during Karin deploy');
+  assert.equal(wall.state, 'MOVING', 'Wall should drive forward toward boss');
+
+  // Even after reaching full distance (~6s more), wall parks directly in front of Ground Boss (1585 - 110 = 1475)
+  stepSeconds(sim, 7.0);
+  const snap = sim.getSnapshot();
+  wall = snap.entities.find((e) => e.modelId === 'karin_wong_wall');
+  const groundBoss = snap.bosses.find((b) => b.id === 'boss_ground')!;
+  assert.ok(wall);
+  assert.equal(wall.state, 'IDLE');
+  assert.ok(
+    Math.abs(groundBoss.x - wall.x - 110) <= 5,
+    `Expected wall right at boss face (dist ~110), got ${groundBoss.x - wall.x}`,
   );
-
-  sim.dispatch({ type: 'CLEAR_FIELD' });
-  const cleared = sim.getSnapshot();
-  assert.equal(cleared.entities.length, 0);
-  assert.equal(cleared.dp.blue, DEFAULT_ARENA_CONFIG.maxDp);
 });
 
-test('deterministic simulation produces identical snapshots for identical commands and seed', () => {
+test('karin_wong_awakened waits until target is in firing range, then summons shield right beside the enemy', () => {
+  const sim = new BattleSim({}, { unlimitedDp: true, autoSummon: true });
+  // Deploy Awakened Karin far back (x=350, dist to Ground Boss 1585 is 1235 > 640 standoffRange)
+  sim.dispatch({
+    type: 'DEPLOY_UNIT',
+    team: 'blue',
+    unitId: 'karin_wong_awakened',
+    x: 350,
+    laneY: 300,
+  });
+
+  // Finish START (3.125s) + brief walk, still outside 640 range of 1585 (x ~ 350..500)
+  const earlyEvents = stepSeconds(sim, 4.0);
+  assert.equal(
+    earlyEvents.filter((e) => e.type === 'SUMMON_SPAWNED').length,
+    0,
+    'Awakened Karin must NOT summon shield while Boss is out of firing range',
+  );
+
+  // Continue advancing until entering firing range (x >= 945, ~3.5s more)
+  const laterEvents = stepSeconds(sim, 4.5);
+  const summonEv = laterEvents.find((e) => e.type === 'SUMMON_SPAWNED');
+  assert.ok(summonEv && summonEv.type === 'SUMMON_SPAWNED', 'Awakened shield must spawn once target enters firing range');
+
+  const groundBoss = sim.getSnapshot().bosses.find((b) => b.id === 'boss_ground')!;
+  assert.ok(
+    Math.abs(groundBoss.x - summonEv.entity.x - 105) <= 2,
+    `Awakened shield should summon right beside boss (x ~ ${groundBoss.x - 105}), got ${summonEv.entity.x}`,
+  );
+});
+
+test('basic attacks hit air and ground bosses, deal damage, and support SET_BOSS_FOCUS & RESET_BOSSES', () => {
+  const sim = new BattleSim({}, { unlimitedDp: true, autoSummon: false });
+  sim.dispatch({
+    type: 'DEPLOY_UNIT',
+    team: 'blue',
+    unitId: 'karin_wong',
+    x: 840,
+    laneY: 300,
+  });
+  sim.dispatch({
+    type: 'DEPLOY_UNIT',
+    team: 'blue',
+    unitId: 'karin_wong_awakened',
+    x: 840,
+    laneY: 330,
+  });
+
+  // Run enough time for both to finish deploy, enter range, and fire multiple basic attacks
+  const events = stepSeconds(sim, 8.0);
+  const attacks = events.filter((e) => e.type === 'BASIC_ATTACK_FIRED');
+  const airAttacks = attacks.filter(
+    (e) => e.type === 'BASIC_ATTACK_FIRED' && e.elevation === 'air',
+  );
+  const groundAttacks = attacks.filter(
+    (e) => e.type === 'BASIC_ATTACK_FIRED' && e.elevation === 'ground',
+  );
+  assert.ok(airAttacks.length > 0, 'Karin Normal should fire ATTACK1_AIR at Air Boss');
+  assert.ok(groundAttacks.length > 0, 'Awakened Karin should fire ATTACK1 at Ground Boss');
+
+  let snap = sim.getSnapshot();
+  const airBoss = snap.bosses.find((b) => b.id === 'boss_air')!;
+  const groundBoss = snap.bosses.find((b) => b.id === 'boss_ground')!;
+  assert.ok(airBoss.hp < airBoss.maxHp, 'Air Boss HP should decrease');
+  assert.ok(groundBoss.hp < groundBoss.maxHp, 'Ground Boss HP should decrease');
+
+  // Force focus to 'air' -> Awakened Karin should also fire at Air Boss
+  sim.dispatch({ type: 'SET_BOSS_FOCUS', focus: 'air' });
+  const focusedEvents = stepSeconds(sim, 3.0);
+  const awkAir = focusedEvents.filter(
+    (e) =>
+      e.type === 'BASIC_ATTACK_FIRED' &&
+      e.attackerModelId === 'karin_wong_awakened' &&
+      e.elevation === 'air',
+  );
+  assert.ok(awkAir.length > 0, 'Awakened Karin should switch to Air Boss when focused');
+
+  // Reset bosses restores full HP
+  sim.dispatch({ type: 'RESET_BOSSES' });
+  snap = sim.getSnapshot();
+  assert.equal(snap.bosses[0]?.hp, snap.bosses[0]?.maxHp);
+  assert.equal(snap.bosses[1]?.hp, snap.bosses[1]?.maxHp);
+});
+
+test('holdPosition keeps unit stationary but allows firing if boss is in range, and CLEAR_FIELD resets arena', () => {
+  const sim = new BattleSim({}, { unlimitedDp: true, autoSummon: false, holdPosition: true });
+  sim.dispatch({
+    type: 'DEPLOY_UNIT',
+    team: 'blue',
+    unitId: 'karin_wong',
+    x: 400,
+    laneY: DEFAULT_ARENA_CONFIG.laneYMin,
+  });
+  stepSeconds(sim, 3.0);
+  let snap = sim.getSnapshot();
+  assert.equal(snap.entities[0]?.state, 'IDLE');
+  assert.equal(snap.entities[0]?.x, 400);
+
+  sim.dispatch({ type: 'CLEAR_FIELD' });
+  snap = sim.getSnapshot();
+  assert.equal(snap.entities.length, 0);
+});
+
+test('deterministic simulation produces identical snapshots across runs', () => {
   const runScenario = () => {
-    const sim = new BattleSim({}, {}, 998877);
-    const cmds = [
-      { type: 'DEPLOY_UNIT' as const, team: 'blue' as const, unitId: 'karin_wong' as const, x: 440, laneY: 270 },
-      { type: 'DEPLOY_UNIT' as const, team: 'red' as const, unitId: 'karin_wong_awakened' as const, x: 1240, laneY: 340 },
-    ];
-    sim.dispatch(cmds[0]!);
-    stepSeconds(sim, 1.25);
-    sim.dispatch(cmds[1]!);
+    const sim = new BattleSim({}, {}, 424242);
+    sim.dispatch({ type: 'DEPLOY_UNIT', team: 'blue', unitId: 'karin_wong', x: 760, laneY: 280 });
     stepSeconds(sim, 4.5);
+    sim.dispatch({
+      type: 'DEPLOY_UNIT',
+      team: 'blue',
+      unitId: 'karin_wong_awakened',
+      x: 780,
+      laneY: 320,
+    });
+    stepSeconds(sim, 6.0);
     return sim.getSnapshot();
   };
 

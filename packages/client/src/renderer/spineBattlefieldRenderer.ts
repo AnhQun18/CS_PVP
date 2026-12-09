@@ -1,5 +1,6 @@
 import {
   UNIT_SPECS,
+  type ElevationType,
   type EntityModelId,
   type SimEntity,
   type SimSnapshot,
@@ -23,6 +24,8 @@ interface SpineActor {
   skeleton: spine.Skeleton;
   state: spine.AnimationState;
   lastSimState: SimEntity['state'];
+  lastAttackCycleSeq: number;
+  lastAttackElevation?: ElevationType;
   lastManualAnimSeq: number;
   manualOverrideActive: boolean;
   laneY: number;
@@ -47,12 +50,17 @@ const LOOPING_MANUAL_ANIMS = new Set([
   'IDLE',
 ]);
 
-function animForSimState(simState: SimEntity['state']): { name: string; loop: boolean } {
-  switch (simState) {
+function animForSimEntity(entity: SimEntity): { name: string; loop: boolean } {
+  switch (entity.state) {
     case 'DEPLOYING':
       return { name: 'START', loop: false };
     case 'MOVING':
       return { name: 'RUN', loop: true };
+    case 'ATTACKING':
+      return {
+        name: entity.attackElevation === 'air' ? 'ATTACK1_AIR' : 'ATTACK1',
+        loop: false,
+      };
     case 'IDLE':
       return { name: 'ASTAND', loop: true };
     case 'DYING':
@@ -105,6 +113,34 @@ export class SpineBattlefieldRenderer {
     return this.cutin && !this.cutin.done ? this.cutin.label : null;
   }
 
+  public getMuzzleWorldPosition(
+    uid: number,
+    modelId: EntityModelId,
+    elevation: ElevationType,
+    fallbackX: number,
+    fallbackLaneY: number,
+    facing: 1 | -1,
+  ): { x: number; y: number } {
+    const actor = this.actors.get(uid);
+    if (actor) {
+      const boneName = modelId === 'karin_wong' ? 'fx_fire' : 'FX_glow';
+      const bone = actor.skeleton.findBone(boneName);
+      if (bone && Math.hypot(bone.worldX - fallbackX, bone.worldY - fallbackLaneY) > 40) {
+        return { x: bone.worldX, y: bone.worldY };
+      }
+    }
+
+    if (modelId === 'karin_wong_awakened') {
+      return elevation === 'air'
+        ? { x: fallbackX + facing * 126, y: fallbackLaneY + 244 }
+        : { x: fallbackX + facing * 153, y: fallbackLaneY + 171 };
+    }
+
+    return elevation === 'air'
+      ? { x: fallbackX + facing * 86, y: fallbackLaneY + 208 }
+      : { x: fallbackX + facing * 102, y: fallbackLaneY + 171 };
+  }
+
   public playCutin(rig: LoadedSpineRig, label: string, onComplete?: () => void): void {
     const skeleton = new spine.Skeleton(rig.skeletonData);
     skeleton.setToSetupPose();
@@ -124,7 +160,6 @@ export class SpineBattlefieldRenderer {
     const size = new spine.Vector2();
     skeleton.getBounds(offset, size);
 
-    // Reset back to t=0 for playback
     skeleton.setToSetupPose();
     const playState = new spine.AnimationState(rig.stateData);
     playState.setAnimation(0, animName, false);
@@ -254,10 +289,19 @@ export class SpineBattlefieldRenderer {
         }
       }
 
-      if (entity.state !== actor.lastSimState) {
+      const stateChanged = entity.state !== actor.lastSimState;
+      const attackCycleChanged =
+        entity.state === 'ATTACKING' &&
+        (entity.attackCycleSeq !== actor.lastAttackCycleSeq ||
+          entity.attackElevation !== actor.lastAttackElevation);
+
+      if (stateChanged || attackCycleChanged) {
         actor.lastSimState = entity.state;
+        actor.lastAttackCycleSeq = entity.attackCycleSeq;
+        actor.lastAttackElevation = entity.attackElevation;
         actor.manualOverrideActive = false;
-        const target = animForSimState(entity.state);
+
+        const target = animForSimEntity(entity);
         if (actor.skeleton.data.findAnimation(target.name)) {
           actor.state.setAnimation(0, target.name, target.loop);
         }
@@ -279,7 +323,7 @@ export class SpineBattlefieldRenderer {
     skeleton.setToSetupPose();
 
     const state = new spine.AnimationState(rig.stateData);
-    const initial = animForSimState(entity.state);
+    const initial = animForSimEntity(entity);
     if (skeleton.data.findAnimation(initial.name)) {
       state.setAnimation(0, initial.name, initial.loop);
     } else if (rig.animations[0]) {
@@ -292,6 +336,8 @@ export class SpineBattlefieldRenderer {
       skeleton,
       state,
       lastSimState: entity.state,
+      lastAttackCycleSeq: entity.attackCycleSeq,
+      lastAttackElevation: entity.attackElevation,
       lastManualAnimSeq: entity.manualAnimSeq,
       manualOverrideActive: false,
       laneY: entity.laneY,
@@ -314,7 +360,11 @@ export class SpineBattlefieldRenderer {
       complete: () => {
         if (actor.manualOverrideActive) {
           actor.manualOverrideActive = false;
-          const fallback = animForSimState(actor.lastSimState);
+          const fallback = animForSimEntity({
+            ...entity,
+            state: actor.lastSimState,
+            attackElevation: actor.lastAttackElevation,
+          });
           const nextName = fallback.name === 'START' ? 'ASTAND' : fallback.name;
           const nextLoop = nextName === 'DAMAGE_DIE' ? false : true;
           if (actor.skeleton.data.findAnimation(nextName)) {

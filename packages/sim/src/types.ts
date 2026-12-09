@@ -1,5 +1,11 @@
 export type TeamId = 'blue' | 'red';
 
+export type ElevationType = 'ground' | 'air';
+
+export type BossFocusMode = 'auto' | 'ground' | 'air';
+
+export type BossId = 'boss_ground' | 'boss_air';
+
 export type PlayableUnitId = 'karin_wong' | 'karin_wong_awakened';
 
 export type EntityModelId =
@@ -8,7 +14,7 @@ export type EntityModelId =
   | 'karin_wong_awakened'
   | 'karin_wong_awakened_summon';
 
-export type SimUnitState = 'DEPLOYING' | 'MOVING' | 'IDLE' | 'DYING';
+export type SimUnitState = 'DEPLOYING' | 'MOVING' | 'ATTACKING' | 'IDLE' | 'DYING';
 
 export interface ArenaConfig {
   readonly width: number;
@@ -39,8 +45,8 @@ export const DEFAULT_ARENA_CONFIG: ArenaConfig = {
   laneYMin: 230,
   laneYMax: 400,
   blueBaseMinX: 220,
-  blueBaseMaxX: 820,
-  blueForwardCapX: 1460,
+  blueBaseMaxX: 860,
+  blueForwardCapX: 1380,
   redBaseMinX: 980,
   redBaseMaxX: 1580,
   redForwardCapX: 340,
@@ -63,12 +69,35 @@ export interface UnitSpec {
   readonly deployDurationSec: number;
   readonly deployTimeScale: number;
   readonly summonId?: EntityModelId;
+  readonly summonTriggerMode?: 'on_deploy' | 'on_target_in_range';
   readonly summonTriggerSec?: number;
   readonly summonOffsetX?: number;
+  readonly summonEnemyOffsetX?: number;
+  readonly summonCooldownSec?: number;
   readonly moveSpeed: number;
   readonly standoffRange: number;
+  readonly alwaysAdvance?: boolean;
+  readonly attackDamage: number;
+  readonly critChance: number;
+  readonly attackCycleSec: number;
+  readonly attackHitTimes: readonly number[];
+  readonly preferredElevation?: ElevationType;
   readonly lifetimeSec?: number;
   readonly visualScale: number;
+}
+
+export interface SimBoss {
+  id: BossId;
+  displayName: string;
+  elevation: ElevationType;
+  x: number;
+  laneY: number;
+  altitude: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  alive: boolean;
+  hitFlashTimer: number;
 }
 
 export interface SimEntity {
@@ -85,6 +114,11 @@ export interface SimEntity {
   age: number;
   lifetimeSec?: number;
   summonSpawned: boolean;
+  summonCooldown: number;
+  targetBossId?: BossId;
+  attackElevation?: ElevationType;
+  attackCycleSeq: number;
+  attackShotIndex: number;
   manualAnim?: string;
   manualAnimSeq: number;
 }
@@ -123,6 +157,13 @@ export type SimCommand =
       type: 'CLEAR_FIELD';
     }
   | {
+      type: 'SET_BOSS_FOCUS';
+      focus: BossFocusMode;
+    }
+  | {
+      type: 'RESET_BOSSES';
+    }
+  | {
       type: 'SET_OPTIONS';
       unlimitedDp?: boolean;
       holdPosition?: boolean;
@@ -144,6 +185,30 @@ export type SimEvent =
       type: 'SUMMON_SPAWNED';
       entity: SimEntity;
       ownerUid: number;
+      targetBossId?: BossId;
+    }
+  | {
+      type: 'BASIC_ATTACK_FIRED';
+      attackerUid: number;
+      attackerModelId: EntityModelId;
+      team: TeamId;
+      elevation: ElevationType;
+      shotIndex: number;
+      fromX: number;
+      fromLaneY: number;
+      targetBossId: BossId;
+      targetX: number;
+      targetY: number;
+      damage: number;
+      isCrit: boolean;
+      bossHpAfter: number;
+    }
+  | {
+      type: 'BOSS_DEFEATED';
+      bossId: BossId;
+    }
+  | {
+      type: 'ALL_BOSSES_DEFEATED';
     }
   | {
       type: 'DEPLOY_REJECTED';
@@ -165,6 +230,10 @@ export type SimEvent =
 export interface SimSnapshot {
   tick: number;
   elapsedSec: number;
+  bossMode: true;
+  bossFocus: BossFocusMode;
+  bosses: SimBoss[];
+  allBossesDefeated: boolean;
   dp: {
     blue: number;
     red: number;

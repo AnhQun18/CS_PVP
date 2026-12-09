@@ -3,20 +3,58 @@ import { createRng, type SeededRng } from './prng';
 import {
   DEFAULT_ARENA_CONFIG,
   type ArenaConfig,
+  type BossFocusMode,
+  type SimBoss,
   type SimCommand,
   type SimEntity,
   type SimEvent,
   type SimOptions,
   type SimSnapshot,
+  type UnitSpec,
 } from './types';
 import { UNIT_SPECS, isPlayableUnitId } from './unitSpecs';
 
 const BATTLEFIELD_WALK_MIN_X = 180;
-const BATTLEFIELD_WALK_MAX_X = 1620;
+const BATTLEFIELD_WALK_MAX_X = 1500;
 const DYING_DURATION_SEC = 4.0;
 
 function cloneEntity(entity: SimEntity): SimEntity {
   return { ...entity };
+}
+
+function cloneBoss(boss: SimBoss): SimBoss {
+  return { ...boss };
+}
+
+function createDefaultBosses(): SimBoss[] {
+  return [
+    {
+      id: 'boss_ground',
+      displayName: 'C.O. Juggernaut (Mặt Đất)',
+      elevation: 'ground',
+      x: 1585,
+      laneY: 305,
+      altitude: 0,
+      radius: 75,
+      hp: 50000,
+      maxHp: 50000,
+      alive: true,
+      hitFlashTimer: 0,
+    },
+    {
+      id: 'boss_air',
+      displayName: 'C.O. Seraph (Trên Trời)',
+      elevation: 'air',
+      x: 1615,
+      laneY: 315,
+      altitude: 245,
+      radius: 65,
+      hp: 40000,
+      maxHp: 40000,
+      alive: true,
+      hitFlashTimer: 0,
+    },
+  ];
 }
 
 export class BattleSim {
@@ -26,6 +64,8 @@ export class BattleSim {
   private tick = 0;
   private elapsedSec = 0;
   private nextUid = 1;
+  private bossFocus: BossFocusMode = 'auto';
+  private bosses: SimBoss[] = createDefaultBosses();
   private dp: { blue: number; red: number };
   private options: SimOptions;
   private entities: SimEntity[] = [];
@@ -54,6 +94,8 @@ export class BattleSim {
     this.tick = 0;
     this.elapsedSec = 0;
     this.nextUid = 1;
+    this.bossFocus = 'auto';
+    this.bosses = createDefaultBosses();
     this.entities = [];
     this.dp = {
       blue: this.options.unlimitedDp ? this.config.maxDp : this.config.initialDp,
@@ -130,6 +172,9 @@ export class BattleSim {
           age: 0,
           lifetimeSec: spec.lifetimeSec,
           summonSpawned: false,
+          summonCooldown: 0,
+          attackCycleSeq: 0,
+          attackShotIndex: 0,
           manualAnimSeq: 0,
         };
         this.entities.push(entity);
@@ -176,10 +221,21 @@ export class BattleSim {
           });
         }
         this.entities = [];
+        this.bosses = createDefaultBosses();
         this.dp = {
           blue: this.options.unlimitedDp ? this.config.maxDp : this.config.initialDp,
           red: this.options.unlimitedDp ? this.config.maxDp : this.config.initialDp,
         };
+        return events;
+      }
+
+      case 'SET_BOSS_FOCUS': {
+        this.bossFocus = cmd.focus;
+        return events;
+      }
+
+      case 'RESET_BOSSES': {
+        this.bosses = createDefaultBosses();
         return events;
       }
 
@@ -215,6 +271,12 @@ export class BattleSim {
       this.dp.red = Math.min(this.config.maxDp, this.dp.red + this.config.dpRegenPerSec * dt);
     }
 
+    for (const boss of this.bosses) {
+      if (boss.hitFlashTimer > 0) {
+        boss.hitFlashTimer = Math.max(0, boss.hitFlashTimer - dt);
+      }
+    }
+
     const existing = [...this.entities];
     const removedUids = new Set<number>();
 
@@ -222,6 +284,9 @@ export class BattleSim {
       const spec = UNIT_SPECS[entity.modelId];
       entity.age += dt;
       entity.stateTime += dt;
+      if (entity.summonCooldown > 0) {
+        entity.summonCooldown = Math.max(0, entity.summonCooldown - dt);
+      }
 
       if (
         entity.lifetimeSec !== undefined &&
@@ -236,6 +301,7 @@ export class BattleSim {
       if (entity.state === 'DEPLOYING') {
         if (
           this.options.autoSummon &&
+          spec.summonTriggerMode === 'on_deploy' &&
           spec.summonId &&
           !entity.summonSpawned &&
           spec.summonTriggerSec !== undefined &&
@@ -245,9 +311,9 @@ export class BattleSim {
           if (this.entities.length < this.config.maxEntities) {
             const summonSpec = UNIT_SPECS[spec.summonId];
             const summonX = clampNumber(
-              entity.x + entity.facing * (spec.summonOffsetX ?? 145),
+              entity.x + entity.facing * (spec.summonOffsetX ?? 135),
               BATTLEFIELD_WALK_MIN_X,
-              BATTLEFIELD_WALK_MAX_X,
+              1480,
             );
             const summon: SimEntity = {
               uid: this.nextUid++,
@@ -263,6 +329,9 @@ export class BattleSim {
               age: 0,
               lifetimeSec: summonSpec.lifetimeSec,
               summonSpawned: false,
+              summonCooldown: 0,
+              attackCycleSeq: 0,
+              attackShotIndex: 0,
               manualAnimSeq: 0,
             };
             this.entities.push(summon);
@@ -275,17 +344,30 @@ export class BattleSim {
         }
 
         if (entity.stateTime >= spec.deployDurationSec) {
-          entity.state = this.options.holdPosition || spec.moveSpeed === 0 ? 'IDLE' : 'MOVING';
-          entity.stateTime = 0;
+          this.enterPostDeployState(entity, spec);
         }
       } else if (entity.state === 'MOVING') {
-        if (this.options.holdPosition || spec.moveSpeed === 0) {
+        const target = this.pickBossTarget(spec);
+        if (!target) {
           entity.state = 'IDLE';
           entity.stateTime = 0;
         } else {
-          const targetX = this.findNearestOpposingTargetX(entity);
-          const dist = Math.abs(targetX - entity.x);
-          if (dist > spec.standoffRange) {
+          const dist = Math.abs(target.x - entity.x);
+          if (this.options.holdPosition && !spec.alwaysAdvance) {
+            if (spec.attackDamage > 0 && dist <= spec.standoffRange) {
+              this.enterAttackingState(entity, target);
+            } else {
+              entity.state = 'IDLE';
+              entity.stateTime = 0;
+            }
+          } else if (dist <= spec.standoffRange) {
+            if (spec.attackDamage > 0) {
+              this.enterAttackingState(entity, target);
+            } else {
+              entity.state = 'IDLE';
+              entity.stateTime = 0;
+            }
+          } else {
             const nextX = clampNumber(
               entity.x + entity.facing * spec.moveSpeed * dt,
               BATTLEFIELD_WALK_MIN_X,
@@ -293,24 +375,127 @@ export class BattleSim {
             );
             const blockedAtEdge = nextX === entity.x;
             entity.x = nextX;
-            if (blockedAtEdge || Math.abs(targetX - entity.x) <= spec.standoffRange) {
-              entity.state = 'IDLE';
-              entity.stateTime = 0;
+            const newDist = Math.abs(target.x - entity.x);
+            if (blockedAtEdge || newDist <= spec.standoffRange) {
+              if (spec.attackDamage > 0) {
+                this.enterAttackingState(entity, target);
+              } else {
+                entity.state = 'IDLE';
+                entity.stateTime = 0;
+              }
             }
-          } else {
-            entity.state = 'IDLE';
+          }
+        }
+      } else if (entity.state === 'ATTACKING') {
+        let target = this.pickBossTarget(spec);
+        if (!target) {
+          entity.state = 'IDLE';
+          entity.stateTime = 0;
+        } else {
+          const dist = Math.abs(target.x - entity.x);
+          if (dist > spec.standoffRange + 15) {
+            entity.state =
+              !this.options.holdPosition && spec.moveSpeed > 0 ? 'MOVING' : 'IDLE';
             entity.stateTime = 0;
+          } else {
+            const targetChanged =
+              entity.targetBossId !== target.id || entity.attackElevation !== target.elevation;
+            if (targetChanged && entity.attackShotIndex === 0) {
+              entity.targetBossId = target.id;
+              entity.attackElevation = target.elevation;
+              entity.stateTime = 0;
+              entity.attackShotIndex = 0;
+              entity.attackCycleSeq += 1;
+            } else if (targetChanged) {
+              // Previous target boss died mid-burst; seamlessly retarget immediately
+              const currentAlive =
+                entity.targetBossId !== undefined &&
+                this.bosses.some((b) => b.id === entity.targetBossId && b.alive);
+              if (!currentAlive) {
+                entity.targetBossId = target.id;
+                entity.attackElevation = target.elevation;
+                entity.stateTime = 0;
+                entity.attackShotIndex = 0;
+                entity.attackCycleSeq += 1;
+              }
+            }
+
+            while (
+              entity.attackShotIndex < spec.attackHitTimes.length &&
+              entity.stateTime >= spec.attackHitTimes[entity.attackShotIndex]!
+            ) {
+              const activeBoss =
+                this.bosses.find((b) => b.id === entity.targetBossId && b.alive) ?? target;
+              if (!activeBoss || !activeBoss.alive) {
+                break;
+              }
+
+              const shotIdx = entity.attackShotIndex;
+              entity.attackShotIndex += 1;
+              const isCrit = this.rng() < spec.critChance;
+              const damage = Math.round(spec.attackDamage * (isCrit ? 1.5 : 1));
+              activeBoss.hp = Math.max(0, activeBoss.hp - damage);
+              activeBoss.hitFlashTimer = 0.16;
+
+              const targetY =
+                activeBoss.laneY +
+                activeBoss.altitude +
+                (activeBoss.elevation === 'ground' ? 115 : 0);
+
+              events.push({
+                type: 'BASIC_ATTACK_FIRED',
+                attackerUid: entity.uid,
+                attackerModelId: entity.modelId,
+                team: entity.team,
+                elevation: activeBoss.elevation,
+                shotIndex: shotIdx,
+                fromX: entity.x,
+                fromLaneY: entity.laneY,
+                targetBossId: activeBoss.id,
+                targetX: activeBoss.x - 18,
+                targetY,
+                damage,
+                isCrit,
+                bossHpAfter: activeBoss.hp,
+              });
+
+              if (activeBoss.hp === 0 && activeBoss.alive) {
+                activeBoss.alive = false;
+                events.push({ type: 'BOSS_DEFEATED', bossId: activeBoss.id });
+                if (this.bosses.every((b) => !b.alive)) {
+                  events.push({ type: 'ALL_BOSSES_DEFEATED' });
+                }
+                break;
+              }
+            }
+
+            if (entity.stateTime >= spec.attackCycleSec) {
+              entity.stateTime -= spec.attackCycleSec;
+              entity.attackShotIndex = 0;
+              target = this.pickBossTarget(spec);
+              if (target) {
+                entity.targetBossId = target.id;
+                entity.attackElevation = target.elevation;
+                entity.attackCycleSeq += 1;
+              } else {
+                entity.state = 'IDLE';
+                entity.stateTime = 0;
+              }
+            }
           }
         }
       } else if (entity.state === 'IDLE') {
-        if (!this.options.holdPosition && spec.moveSpeed > 0) {
-          const targetX = this.findNearestOpposingTargetX(entity);
-          const dist = Math.abs(targetX - entity.x);
-          const canAdvance =
-            entity.facing === 1
-              ? entity.x < BATTLEFIELD_WALK_MAX_X
-              : entity.x > BATTLEFIELD_WALK_MIN_X;
-          if (canAdvance && dist > spec.standoffRange + 20) {
+        const target = this.pickBossTarget(spec);
+        if (target) {
+          const dist = Math.abs(target.x - entity.x);
+          if (spec.attackDamage > 0 && dist <= spec.standoffRange) {
+            this.enterAttackingState(entity, target);
+          } else if (
+            (!this.options.holdPosition || spec.alwaysAdvance) &&
+            spec.moveSpeed > 0 &&
+            dist > spec.standoffRange + 8 &&
+            entity.x < BATTLEFIELD_WALK_MAX_X
+          ) {
             entity.state = 'MOVING';
             entity.stateTime = 0;
           }
@@ -323,6 +508,68 @@ export class BattleSim {
             uid: entity.uid,
             reason: 'expired',
           });
+        }
+      }
+
+      // Awakened Karin: summon shield right beside enemy once an enemy enters firing range
+      if (
+        entity.state !== 'DEPLOYING' &&
+        entity.state !== 'DYING' &&
+        this.options.autoSummon &&
+        spec.summonTriggerMode === 'on_target_in_range' &&
+        spec.summonId
+      ) {
+        const target = this.pickBossTarget(spec);
+        if (target && target.alive && Math.abs(target.x - entity.x) <= spec.standoffRange) {
+          const hasLivingOwnedSummon = this.entities.some(
+            (e) => e.ownerUid === entity.uid && e.state !== 'DYING',
+          );
+          const readyToSummon = !entity.summonSpawned || entity.summonCooldown <= 0;
+          if (
+            !hasLivingOwnedSummon &&
+            readyToSummon &&
+            this.entities.length < this.config.maxEntities
+          ) {
+            const summonSpec = UNIT_SPECS[spec.summonId];
+            const summonX = clampNumber(
+              target.x - entity.facing * (spec.summonEnemyOffsetX ?? 105),
+              220,
+              1520,
+            );
+            const summonLaneY = clampNumber(
+              target.laneY,
+              this.config.laneYMin,
+              this.config.laneYMax,
+            );
+            const summon: SimEntity = {
+              uid: this.nextUid++,
+              modelId: summonSpec.id,
+              team: entity.team,
+              isSummon: true,
+              ownerUid: entity.uid,
+              x: summonX,
+              laneY: summonLaneY,
+              facing: entity.facing,
+              state: 'DEPLOYING',
+              stateTime: 0,
+              age: 0,
+              lifetimeSec: summonSpec.lifetimeSec,
+              summonSpawned: false,
+              summonCooldown: 0,
+              attackCycleSeq: 0,
+              attackShotIndex: 0,
+              manualAnimSeq: 0,
+            };
+            entity.summonSpawned = true;
+            entity.summonCooldown = spec.summonCooldownSec ?? 18;
+            this.entities.push(summon);
+            events.push({
+              type: 'SUMMON_SPAWNED',
+              entity: cloneEntity(summon),
+              ownerUid: entity.uid,
+              targetBossId: target.id,
+            });
+          }
         }
       }
     }
@@ -345,6 +592,10 @@ export class BattleSim {
     return {
       tick: this.tick,
       elapsedSec: this.elapsedSec,
+      bossMode: true,
+      bossFocus: this.bossFocus,
+      bosses: this.bosses.map(cloneBoss),
+      allBossesDefeated: this.bosses.every((b) => !b.alive),
       dp: {
         blue: this.dp.blue,
         red: this.dp.red,
@@ -363,28 +614,56 @@ export class BattleSim {
     };
   }
 
-  private findNearestOpposingTargetX(entity: SimEntity): number {
-    const fallbackShipX =
-      entity.team === 'blue' ? this.config.enemyShipX : this.config.allyShipX;
-
-    let bestTargetX = fallbackShipX;
-    let bestDist = Math.abs(fallbackShipX - entity.x);
-
-    for (const other of this.entities) {
-      if (other.team === entity.team || other.state === 'DYING') {
-        continue;
+  private enterPostDeployState(entity: SimEntity, spec: UnitSpec): void {
+    const target = this.pickBossTarget(spec);
+    if (target) {
+      const dist = Math.abs(target.x - entity.x);
+      if (spec.attackDamage > 0 && dist <= spec.standoffRange) {
+        this.enterAttackingState(entity, target);
+        return;
       }
-      const isAhead = entity.facing === 1 ? other.x >= entity.x : other.x <= entity.x;
-      if (!isAhead) {
-        continue;
-      }
-      const dist = Math.abs(other.x - entity.x);
-      if (dist < bestDist) {
-        bestDist = dist;
-        bestTargetX = other.x;
+      if ((!this.options.holdPosition || spec.alwaysAdvance) && spec.moveSpeed > 0 && dist > spec.standoffRange) {
+        entity.state = 'MOVING';
+        entity.stateTime = 0;
+        return;
       }
     }
+    entity.state = 'IDLE';
+    entity.stateTime = 0;
+  }
 
-    return bestTargetX;
+  private enterAttackingState(entity: SimEntity, target: SimBoss): void {
+    entity.state = 'ATTACKING';
+    entity.stateTime = 0;
+    entity.targetBossId = target.id;
+    entity.attackElevation = target.elevation;
+    entity.attackShotIndex = 0;
+    entity.attackCycleSeq += 1;
+  }
+
+  private pickBossTarget(spec: UnitSpec): SimBoss | null {
+    const ground = this.bosses.find((b) => b.id === 'boss_ground' && b.alive) ?? null;
+    const air = this.bosses.find((b) => b.id === 'boss_air' && b.alive) ?? null;
+
+    if (!ground && !air) {
+      return null;
+    }
+
+    // Non-attacking vanguard summons (karin_wong_wall) march straight to the Ground Boss's face
+    if (spec.attackDamage <= 0) {
+      return ground ?? air;
+    }
+
+    if (this.bossFocus === 'air' && air) {
+      return air;
+    }
+    if (this.bossFocus === 'ground' && ground) {
+      return ground;
+    }
+
+    if (spec.preferredElevation === 'air') {
+      return air ?? ground;
+    }
+    return ground ?? air;
   }
 }

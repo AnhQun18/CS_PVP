@@ -1,16 +1,19 @@
 import {
   PLAYABLE_UNIT_IDS,
   UNIT_SPECS,
+  type BossFocusMode,
+  type BossId,
   type PlayableUnitId,
   type SimEntity,
   type SimSnapshot,
-  type TeamId,
 } from '@cs-pvp/sim';
 import type { SeActiveLogEntry } from '../renderer/spineBattlefieldRenderer';
 import type { UnitsManifest } from '../types/manifest';
 
 export interface HudCallbacks {
-  onTeamChange: (team: TeamId) => void;
+  onBossFocusChange: (focus: BossFocusMode) => void;
+  onResetBosses: () => void;
+  onBossCardClick: (bossId: BossId) => void;
   onToggleUnlimitedDp: () => void;
   onToggleHoldPosition: () => void;
   onToggleAutoSummon: () => void;
@@ -26,13 +29,11 @@ export class Hud {
   private readonly manifest: UnitsManifest;
   private readonly callbacks: HudCallbacks;
 
-  private activeTeam: TeamId = 'blue';
   private selectedUid: number | null = null;
   private inspectorOpen = false;
   private readonly seLogs: SeActiveLogEntry[] = [];
 
-  private teamBlueBtn!: HTMLButtonElement;
-  private teamRedBtn!: HTMLButtonElement;
+  private focusBtns = new Map<BossFocusMode, HTMLButtonElement>();
   private countBadgeEl!: HTMLSpanElement;
   private unlimitedBtn!: HTMLButtonElement;
   private holdBtn!: HTMLButtonElement;
@@ -43,6 +44,16 @@ export class Hud {
   private dpPips: HTMLDivElement[] = [];
   private cardEls = new Map<PlayableUnitId, HTMLButtonElement>();
   private cardImgEls = new Map<PlayableUnitId, HTMLImageElement>();
+  private bossCardEls = new Map<
+    BossId,
+    {
+      card: HTMLButtonElement;
+      hpText: HTMLSpanElement;
+      hpFill: HTMLDivElement;
+      tag: HTMLSpanElement;
+    }
+  >();
+  private victoryBannerEl!: HTMLDivElement;
   private deployHintEl!: HTMLDivElement;
   private inspectorDrawerEl!: HTMLElement;
   private inspectorBodyEl!: HTMLDivElement;
@@ -68,20 +79,13 @@ export class Hud {
     }
   }
 
-  public setActiveTeam(team: TeamId): void {
-    this.activeTeam = team;
-    this.teamBlueBtn.classList.toggle('is-active', team === 'blue');
-    this.teamRedBtn.classList.toggle('is-active', team === 'red');
-    this.root.dataset.team = team;
-  }
-
   public setArmedUnitId(unitId: PlayableUnitId | null): void {
     for (const [id, btn] of this.cardEls) {
       btn.classList.toggle('is-armed', id === unitId);
     }
     if (unitId) {
       const spec = UNIT_SPECS[unitId];
-      this.deployHintEl.textContent = `Đã chọn ${spec.displayName} (${spec.deployCost} DP) — Nhấp/kéo vào vùng thả quân trên sân · Esc để hủy`;
+      this.deployHintEl.textContent = `Đã chọn ${spec.displayName} (${spec.deployCost} DP) — Nhấp/kéo vào vùng thả quân bên trái · Esc để hủy`;
       this.deployHintEl.classList.add('is-visible');
     } else {
       this.deployHintEl.textContent =
@@ -117,7 +121,35 @@ export class Hud {
   }
 
   public update(snapshot: SimSnapshot): void {
-    this.countBadgeEl.textContent = `Xanh: ${snapshot.counts.blue} · Đỏ: ${snapshot.counts.red}`;
+    this.countBadgeEl.textContent = `Quân: ${snapshot.counts.blue}`;
+
+    for (const [mode, btn] of this.focusBtns) {
+      btn.classList.toggle('is-active', snapshot.bossFocus === mode);
+    }
+
+    for (const boss of snapshot.bosses) {
+      const refs = this.bossCardEls.get(boss.id);
+      if (!refs) continue;
+      const pct = boss.maxHp > 0 ? Math.max(0, (boss.hp / boss.maxHp) * 100) : 0;
+      refs.hpFill.style.width = `${pct.toFixed(1)}%`;
+      refs.hpText.textContent = boss.alive
+        ? `${boss.hp.toLocaleString('en-US')} / ${boss.maxHp.toLocaleString('en-US')}`
+        : 'ĐÃ HẠ GỤC';
+      const focused =
+        (boss.id === 'boss_air' && snapshot.bossFocus === 'air') ||
+        (boss.id === 'boss_ground' && snapshot.bossFocus === 'ground');
+      refs.card.classList.toggle('is-focused', focused && boss.alive);
+      refs.card.classList.toggle('is-defeated', !boss.alive);
+      refs.tag.textContent = !boss.alive
+        ? 'HẠ'
+        : focused
+          ? 'ĐANG KHÓA'
+          : boss.elevation === 'air'
+            ? 'TRÊN TRỜI'
+            : 'DƯỚI ĐẤT';
+    }
+
+    this.victoryBannerEl.classList.toggle('is-visible', snapshot.allBossesDefeated);
 
     this.unlimitedBtn.classList.toggle('is-on', snapshot.options.unlimitedDp);
     this.unlimitedBtn.textContent = snapshot.options.unlimitedDp ? 'DP: Vô hạn' : 'DP: Chuẩn';
@@ -130,7 +162,7 @@ export class Hud {
       ? 'Triệu hồi: Bật'
       : 'Triệu hồi: Tắt';
 
-    const teamDp = snapshot.dp[this.activeTeam];
+    const teamDp = snapshot.dp.blue;
     const displayDp = snapshot.options.unlimitedDp ? '∞' : teamDp.toFixed(1);
     this.dpValueEl.textContent = displayDp;
     this.dpSubStatusEl.textContent = snapshot.options.unlimitedDp
@@ -162,7 +194,7 @@ export class Hud {
 
   private buildDom(): void {
     this.root.innerHTML = '';
-    this.root.dataset.team = this.activeTeam;
+    this.root.dataset.team = 'blue';
 
     // Top Tactical Bar
     const topBar = document.createElement('header');
@@ -173,40 +205,44 @@ export class Hud {
     brandGroup.innerHTML = `
       <div class="brand-mark">
         <span class="brand-code">CS_PVP</span>
-        <span class="brand-sub">TRIỂN KHAI CHIẾN TRƯỜNG</span>
+        <span class="brand-sub">CHẾ ĐỘ ĐÁNH BOSS</span>
       </div>
     `;
     this.countBadgeEl = document.createElement('span');
+    this.countBadgeEl.id = 'unit-count-badge';
     this.countBadgeEl.className = 'count-badge';
-    this.countBadgeEl.textContent = 'Xanh: 0 · Đỏ: 0';
+    this.countBadgeEl.textContent = 'Quân: 0';
     brandGroup.appendChild(this.countBadgeEl);
 
-    // Team Switcher
-    const teamGroup = document.createElement('div');
-    teamGroup.className = 'team-switch';
-    teamGroup.setAttribute('role', 'group');
-    teamGroup.setAttribute('aria-label', 'Chọn phe triển khai');
+    // Boss Focus Switcher
+    const focusGroup = document.createElement('div');
+    focusGroup.className = 'team-switch';
+    focusGroup.setAttribute('role', 'group');
+    focusGroup.setAttribute('aria-label', 'Ưu tiên mục tiêu Boss');
 
-    this.teamBlueBtn = document.createElement('button');
-    this.teamBlueBtn.type = 'button';
-    this.teamBlueBtn.id = 'btn-team-blue';
-    this.teamBlueBtn.className = 'team-btn team-blue is-active';
-    this.teamBlueBtn.textContent = 'Phe Xanh →';
-    this.teamBlueBtn.addEventListener('click', () => this.callbacks.onTeamChange('blue'));
-
-    this.teamRedBtn = document.createElement('button');
-    this.teamRedBtn.type = 'button';
-    this.teamRedBtn.id = 'btn-team-red';
-    this.teamRedBtn.className = 'team-btn team-red';
-    this.teamRedBtn.textContent = '← Phe Đỏ';
-    this.teamRedBtn.addEventListener('click', () => this.callbacks.onTeamChange('red'));
-
-    teamGroup.append(this.teamBlueBtn, this.teamRedBtn);
+    const focusOptions: Array<{ mode: BossFocusMode; id: string; label: string }> = [
+      { mode: 'auto', id: 'btn-focus-auto', label: 'Mục tiêu: Tự động' },
+      { mode: 'air', id: 'btn-focus-air', label: 'Trên trời' },
+      { mode: 'ground', id: 'btn-focus-ground', label: 'Dưới đất' },
+    ];
+    for (const opt of focusOptions) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = opt.id;
+      btn.className = `team-btn${opt.mode === 'auto' ? ' is-active' : ''}`;
+      btn.textContent = opt.label;
+      btn.addEventListener('click', () => this.callbacks.onBossFocusChange(opt.mode));
+      this.focusBtns.set(opt.mode, btn);
+      focusGroup.appendChild(btn);
+    }
 
     // Tactical Controls
     const controlsGroup = document.createElement('div');
     controlsGroup.className = 'top-controls';
 
+    const resetBossBtn = this.makeControlBtn('btn-reset-bosses', 'Hồi Boss', () =>
+      this.callbacks.onResetBosses(),
+    );
     this.unlimitedBtn = this.makeControlBtn('btn-toggle-dp', 'DP: Chuẩn', () =>
       this.callbacks.onToggleUnlimitedDp(),
     );
@@ -227,6 +263,7 @@ export class Hud {
     });
 
     controlsGroup.append(
+      resetBossBtn,
       this.unlimitedBtn,
       this.holdBtn,
       this.autoSummonBtn,
@@ -234,7 +271,72 @@ export class Hud {
       this.inspectorToggleBtn,
     );
 
-    topBar.append(brandGroup, teamGroup, controlsGroup);
+    topBar.append(brandGroup, focusGroup, controlsGroup);
+
+    // Boss HP HUD (Top Right)
+    const bossHud = document.createElement('section');
+    bossHud.id = 'boss-hud';
+    bossHud.className = 'boss-hud';
+    bossHud.setAttribute('aria-label', 'Thông số 2 Boss');
+
+    const bossOrder: Array<{ id: BossId; title: string; elevation: 'air' | 'ground' }> = [
+      { id: 'boss_air', title: 'C.O. Seraph', elevation: 'air' },
+      { id: 'boss_ground', title: 'C.O. Juggernaut', elevation: 'ground' },
+    ];
+
+    for (const b of bossOrder) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.id = `boss-card-${b.id}`;
+      card.className = `boss-hud-card is-${b.elevation}`;
+      card.addEventListener('click', () => this.callbacks.onBossCardClick(b.id));
+
+      const row = document.createElement('div');
+      row.className = 'boss-hud-row';
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'boss-hud-name';
+      nameEl.textContent = b.title;
+
+      const tagEl = document.createElement('span');
+      tagEl.className = 'boss-hud-tag';
+      tagEl.textContent = b.elevation === 'air' ? 'TRÊN TRỜI' : 'DƯỚI ĐẤT';
+
+      row.append(nameEl, tagEl);
+
+      const barTrack = document.createElement('div');
+      barTrack.className = 'boss-hud-track';
+      const barFill = document.createElement('div');
+      barFill.className = 'boss-hud-fill';
+      barTrack.appendChild(barFill);
+
+      const hpTextEl = document.createElement('span');
+      hpTextEl.className = 'boss-hud-hp';
+      hpTextEl.textContent = b.elevation === 'air' ? '40,000 / 40,000' : '50,000 / 50,000';
+
+      card.append(row, barTrack, hpTextEl);
+      this.bossCardEls.set(b.id, {
+        card,
+        hpText: hpTextEl,
+        hpFill: barFill,
+        tag: tagEl,
+      });
+      bossHud.appendChild(card);
+    }
+
+    // Boss Victory Banner
+    this.victoryBannerEl = document.createElement('div');
+    this.victoryBannerEl.id = 'boss-victory-banner';
+    this.victoryBannerEl.className = 'boss-victory-banner';
+    const victoryText = document.createElement('span');
+    victoryText.textContent = 'ĐÃ HẠ GỤC CẢ 2 BOSS';
+    const respawnBtn = document.createElement('button');
+    respawnBtn.type = 'button';
+    respawnBtn.id = 'btn-victory-respawn';
+    respawnBtn.className = 'victory-respawn-btn';
+    respawnBtn.textContent = 'Hồi sinh Boss';
+    respawnBtn.addEventListener('click', () => this.callbacks.onResetBosses());
+    this.victoryBannerEl.append(victoryText, respawnBtn);
 
     // Toast notification
     this.toastEl = document.createElement('div');
@@ -242,21 +344,21 @@ export class Hud {
     this.toastEl.className = 'hud-toast';
     this.toastEl.setAttribute('role', 'status');
 
-    // Bottom Counter:Side Deploy Bar
-    const bottomArea = document.createElement('div');
-    bottomArea.className = 'bottom-area';
-
+    // Deploy Hint (floating below top bar when armed)
     this.deployHintEl = document.createElement('div');
     this.deployHintEl.className = 'deploy-hint';
     this.deployHintEl.textContent =
       'Kéo thẻ bài lên sân hoặc bấm chọn [1] / [2] rồi chạm vùng thả quân';
+
+    // Bottom Counter:Side Deploy Bar
+    const bottomArea = document.createElement('div');
+    bottomArea.className = 'bottom-area';
 
     const deployDock = document.createElement('section');
     deployDock.id = 'deploy-dock';
     deployDock.className = 'deploy-dock';
     deployDock.setAttribute('aria-label', 'Thanh triển khai nhân vật');
 
-    // DP Gauge
     const dpPanel = document.createElement('div');
     dpPanel.className = 'dp-panel';
 
@@ -291,7 +393,6 @@ export class Hud {
 
     dpPanel.append(dpHeader, dpPipsTrack, dpCaption);
 
-    // Cards Tray
     const cardsTray = document.createElement('div');
     cardsTray.className = 'cards-tray';
 
@@ -369,7 +470,15 @@ export class Hud {
 
     this.inspectorDrawerEl.append(inspHeader, this.inspectorBodyEl);
 
-    this.root.append(topBar, this.deployHintEl, this.toastEl, bottomArea, this.inspectorDrawerEl);
+    this.root.append(
+      topBar,
+      bossHud,
+      this.victoryBannerEl,
+      this.deployHintEl,
+      this.toastEl,
+      bottomArea,
+      this.inspectorDrawerEl,
+    );
   }
 
   private makeControlBtn(id: string, label: string, onClick: () => void): HTMLButtonElement {
@@ -399,7 +508,6 @@ export class Hud {
 
     this.inspectorBodyEl.innerHTML = '';
 
-    // Cut-in buttons
     const cutinSection = document.createElement('div');
     cutinSection.className = 'insp-section';
     cutinSection.innerHTML = '<div class="insp-label">Xem Skill Cut-in (Ultimate)</div>';
@@ -416,7 +524,6 @@ export class Hud {
     cutinSection.appendChild(cutinRow);
     this.inspectorBodyEl.appendChild(cutinSection);
 
-    // Selected Entity section
     const entitySection = document.createElement('div');
     entitySection.className = 'insp-section';
     if (!selected) {
@@ -430,7 +537,7 @@ export class Hud {
       infoHeader.innerHTML = `
         <div>
           <div class="insp-entity-name">#${selected.uid} · ${spec.displayName}</div>
-          <div class="insp-entity-meta">Phe: ${selected.team === 'blue' ? 'Xanh' : 'Đỏ'} · X=${selected.x.toFixed(0)} · Y=${selected.laneY.toFixed(0)} · ${selected.state}</div>
+          <div class="insp-entity-meta">X=${selected.x.toFixed(0)} · Y=${selected.laneY.toFixed(0)} · ${selected.state}</div>
         </div>
       `;
       const removeBtn = document.createElement('button');
@@ -462,7 +569,6 @@ export class Hud {
       this.inspectorBodyEl.appendChild(entitySection);
     }
 
-    // SE_ACTIVE Log
     const logSection = document.createElement('div');
     logSection.className = 'insp-section';
     logSection.innerHTML = '<div class="insp-label">Nhật ký sự kiện SE_ACTIVE</div>';

@@ -2,6 +2,8 @@ import './ui/styles.css';
 import {
   BattleSim,
   UNIT_SPECS,
+  type BossFocusMode,
+  type BossId,
   type DeployRejectReason,
   type PlayableUnitId,
   type SimEvent,
@@ -10,6 +12,7 @@ import {
 import { DeployController } from './input/deployController';
 import { BattlefieldStage } from './renderer/battlefieldStage';
 import { computeCameraViewport, type CameraViewport } from './renderer/camera';
+import { CombatVfx } from './renderer/combatVfx';
 import { bakeUnitPortraits } from './renderer/portraitBaker';
 import { SpineBattlefieldRenderer } from './renderer/spineBattlefieldRenderer';
 import type { UnitsManifest } from './types/manifest';
@@ -70,13 +73,14 @@ async function bootstrap(): Promise<void> {
 
   const sim = new BattleSim();
   const stage = new BattlefieldStage(stageCanvas, overlayCanvas);
+  const combatVfx = new CombatVfx();
   const spineRenderer = new SpineBattlefieldRenderer(spineCanvas);
 
   await spineRenderer.loader.preloadCombatRigs(manifest, (fraction, message) => {
     setLoadingProgress(15 + Math.round(fraction * 80), message);
   });
 
-  let activeTeam: TeamId = 'blue';
+  const activeTeam: TeamId = 'blue';
   let selectedUid: number | null = null;
   let camera: CameraViewport = computeCameraViewport(
     viewportEl.clientWidth || window.innerWidth,
@@ -84,6 +88,21 @@ async function bootstrap(): Promise<void> {
     sim.config.width,
     sim.config.height,
   );
+
+  const toggleBossFocus = (bossId: BossId) => {
+    const snap = sim.getSnapshot();
+    const targetMode: BossFocusMode = bossId === 'boss_air' ? 'air' : 'ground';
+    const nextMode: BossFocusMode = snap.bossFocus === targetMode ? 'auto' : targetMode;
+    sim.dispatch({ type: 'SET_BOSS_FOCUS', focus: nextMode });
+    hud.showToast(
+      nextMode === 'auto'
+        ? 'Mục tiêu: Tự động chọn Boss'
+        : nextMode === 'air'
+          ? 'Đã khóa mục tiêu: Boss Trên Trời'
+          : 'Đã khóa mục tiêu: Boss Mặt Đất',
+      'info',
+    );
+  };
 
   const handleEvents = (events: SimEvent[]) => {
     for (const ev of events) {
@@ -93,6 +112,24 @@ async function bootstrap(): Promise<void> {
         hud.setSelectedUid(selectedUid);
       } else if (ev.type === 'SUMMON_SPAWNED') {
         stage.triggerShockwave(ev.entity.x, ev.entity.laneY, ev.entity.team, true);
+        if (ev.entity.modelId === 'karin_wong_awakened_summon') {
+          combatVfx.spawnOrbitalDropVfx(ev.entity.x, ev.entity.laneY);
+        }
+      } else if (ev.type === 'BASIC_ATTACK_FIRED') {
+        const muzzle = spineRenderer.getMuzzleWorldPosition(
+          ev.attackerUid,
+          ev.attackerModelId,
+          ev.elevation,
+          ev.fromX,
+          ev.fromLaneY,
+          1,
+        );
+        combatVfx.spawnBasicAttackVfx(ev, muzzle.x, muzzle.y);
+      } else if (ev.type === 'BOSS_DEFEATED') {
+        hud.showToast(
+          ev.bossId === 'boss_air' ? 'Đã hạ Boss Trên Trời!' : 'Đã hạ Boss Mặt Đất!',
+          'info',
+        );
       } else if (ev.type === 'DEPLOY_REJECTED') {
         hud.showToast(REJECT_MESSAGES[ev.reason], 'warn');
       } else if (ev.type === 'ENTITY_REMOVED' && ev.uid === selectedUid) {
@@ -106,14 +143,6 @@ async function bootstrap(): Promise<void> {
     getCamera: () => camera,
     getSnapshot: () => sim.getSnapshot(),
     getActiveTeam: () => activeTeam,
-    onTeamToggle: () => {
-      activeTeam = activeTeam === 'blue' ? 'red' : 'blue';
-      hud.setActiveTeam(activeTeam);
-      hud.showToast(
-        activeTeam === 'blue' ? 'Chuyển sang Phe Xanh (bên trái)' : 'Chuyển sang Phe Đỏ (bên phải)',
-        'info',
-      );
-    },
     onDeployAttempt: (team, unitId, x, laneY) => {
       const events = sim.dispatch({
         type: 'DEPLOY_UNIT',
@@ -129,6 +158,9 @@ async function bootstrap(): Promise<void> {
       selectedUid = uid;
       hud.setSelectedUid(uid);
     },
+    onBossClick: (bossId) => {
+      toggleBossFocus(bossId);
+    },
     onArmChange: (unitId) => {
       hud.setArmedUnitId(unitId);
     },
@@ -138,9 +170,16 @@ async function bootstrap(): Promise<void> {
   });
 
   const hud = new Hud(hudRoot, manifest, {
-    onTeamChange: (team) => {
-      activeTeam = team;
-      hud.setActiveTeam(team);
+    onBossFocusChange: (focus) => {
+      sim.dispatch({ type: 'SET_BOSS_FOCUS', focus });
+    },
+    onResetBosses: () => {
+      sim.dispatch({ type: 'RESET_BOSSES' });
+      combatVfx.clear();
+      hud.showToast('Đã hồi sinh cả 2 Boss', 'info');
+    },
+    onBossCardClick: (bossId) => {
+      toggleBossFocus(bossId);
     },
     onToggleUnlimitedDp: () => {
       const current = sim.getSnapshot().options.unlimitedDp;
@@ -156,7 +195,8 @@ async function bootstrap(): Promise<void> {
     },
     onClearField: () => {
       handleEvents(sim.dispatch({ type: 'CLEAR_FIELD' }));
-      hud.showToast('Đã dọn sạch chiến trường', 'info');
+      combatVfx.clear();
+      hud.showToast('Đã dọn sạch sân và hồi Boss', 'info');
     },
     onRemoveEntity: (uid) => {
       handleEvents(sim.dispatch({ type: 'REMOVE_ENTITY', uid }));
@@ -234,6 +274,7 @@ async function bootstrap(): Promise<void> {
     }
 
     stage.updateEffects(rawDt);
+    combatVfx.update(rawDt);
 
     const snapshot = sim.getSnapshot();
     const preview = controller.getPreviewState();
@@ -241,7 +282,14 @@ async function bootstrap(): Promise<void> {
 
     stage.renderStage(camera, snapshot, sim.config, preview, cutinActive);
     spineRenderer.render(camera, snapshot, rawDt);
-    stage.renderOverlay(camera, snapshot, preview, selectedUid, spineRenderer.getActiveCutinLabel());
+    stage.renderOverlay(
+      camera,
+      snapshot,
+      preview,
+      selectedUid,
+      spineRenderer.getActiveCutinLabel(),
+      combatVfx,
+    );
     hud.update(snapshot);
 
     requestAnimationFrame(tickFrame);

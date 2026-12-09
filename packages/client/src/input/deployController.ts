@@ -3,7 +3,9 @@ import {
   computeDeployZone,
   validateDeployPoint,
   type BattleSim,
+  type BossId,
   type PlayableUnitId,
+  type SimBoss,
   type SimEntity,
   type SimSnapshot,
   type TeamId,
@@ -15,9 +17,9 @@ export interface DeployControllerCallbacks {
   getCamera: () => CameraViewport;
   getSnapshot: () => SimSnapshot;
   getActiveTeam: () => TeamId;
-  onTeamToggle: () => void;
   onDeployAttempt: (team: TeamId, unitId: PlayableUnitId, x: number, laneY: number) => boolean;
   onSelectEntity: (uid: number | null) => void;
+  onBossClick?: (bossId: BossId) => void;
   onArmChange: (unitId: PlayableUnitId | null) => void;
   onToast: (message: string, tone?: 'info' | 'warn') => void;
 }
@@ -171,6 +173,12 @@ export class DeployController {
         return;
       }
 
+      const bossHit = this.pickBossAt(worldPt.x, worldPt.y);
+      if (bossHit) {
+        this.callbacks.onBossClick?.(bossHit.id);
+        return;
+      }
+
       const hit = this.pickEntityAt(worldPt.x, worldPt.y);
       this.callbacks.onSelectEntity(hit ? hit.uid : null);
     });
@@ -209,7 +217,6 @@ export class DeployController {
     this.removeDragGhost();
 
     if (!drag.dragging) {
-      // Quick click on card -> toggle armed state
       const next = this.armedUnitId === drag.unitId ? null : drag.unitId;
       this.setArmedUnitId(next);
       return;
@@ -252,8 +259,6 @@ export class DeployController {
     } else if (e.key === 'Escape') {
       this.setArmedUnitId(null);
       this.callbacks.onSelectEntity(null);
-    } else if (e.key.toLowerCase() === 'q') {
-      this.callbacks.onTeamToggle();
     }
   };
 
@@ -302,6 +307,19 @@ export class DeployController {
       this.ghostEl.remove();
       this.ghostEl = null;
     }
+  }
+
+  private pickBossAt(worldX: number, worldY: number): SimBoss | null {
+    const snapshot = this.callbacks.getSnapshot();
+    for (const boss of snapshot.bosses) {
+      if (!boss.alive) continue;
+      const centerY =
+        boss.laneY + boss.altitude + (boss.elevation === 'ground' ? 120 : 0);
+      if (Math.abs(worldX - boss.x) <= 115 && Math.abs(worldY - centerY) <= 125) {
+        return boss;
+      }
+    }
+    return null;
   }
 
   private pickEntityAt(worldX: number, worldY: number): SimEntity | null {
