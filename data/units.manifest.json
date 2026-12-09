@@ -1,0 +1,738 @@
+{
+  "schemaVersion": 1,
+  "sourceRepo": "AnhQun18/counterside_reader",
+  "spineRuntime": {
+    "version": "3.7.93",
+    "script": "runtime/spine-webgl.js",
+    "license": "licenses/SPINEWEBGL-LICENSE.txt",
+    "webglContextOptions": {
+      "alpha": true,
+      "antialias": true,
+      "premultipliedAlpha": false
+    },
+    "drawSkeletonPremultipliedAlpha": true
+  },
+  "units": [
+    {
+      "id": "karin_wong",
+      "displayName": "Karin Wong",
+      "variant": "normal",
+      "rarity": "SSR",
+      "role": "Sniper",
+      "unitType": "Counter",
+      "deployCost": 4,
+      "targetType": "all",
+      "sourceCodename": "NKM_UNIT_C_DELTA_KYLE_AP",
+      "sourceRepo": "AnhQun18/counterside_reader",
+      "assets": {
+        "spine": {
+          "dir": "assets/units/karin_wong/spine",
+          "json": "assets/units/karin_wong/spine/UNIT_C_DELTA_KYLE_AP.json",
+          "atlas": "assets/units/karin_wong/spine/UNIT_C_DELTA_KYLE_AP.atlas",
+          "textures": [
+            "assets/units/karin_wong/spine/UNIT_C_DELTA_KYLE_AP.png"
+          ],
+          "extraShaderTextures": [],
+          "skeletonSize": {
+            "width": 1209.5,
+            "height": 1102.44
+          },
+          "skins": [
+            "default"
+          ]
+        },
+        "summon": {
+          "id": "karin_wong_wall",
+          "sourceCodename": "NKM_UNIT_C_DELTA_KYLE_AP_WALL",
+          "dir": "assets/units/karin_wong/summon_wall",
+          "json": "assets/units/karin_wong/summon_wall/UNIT_C_DELTA_KYLE_AP_WALL.json",
+          "atlas": "assets/units/karin_wong/summon_wall/UNIT_C_DELTA_KYLE_AP_WALL.atlas",
+          "textures": [
+            "assets/units/karin_wong/summon_wall/UNIT_C_DELTA_KYLE_AP_WALL.png"
+          ],
+          "extraShaderTextures": [],
+          "skeletonSize": {
+            "width": 710.84,
+            "height": 907.67
+          },
+          "skins": [
+            "default"
+          ],
+          "animations": {
+            "ASTAND": 1.0,
+            "ATTACK1": 1.0,
+            "DAMAGE_A": 1.0,
+            "DAMAGE_AIR_DOWN": 1.0,
+            "DAMAGE_AIR_UP": 1.0,
+            "DAMAGE_B": 1.0,
+            "DAMAGE_DIE": 4.0,
+            "DAMAGE_DOWN": 1.0,
+            "DAMAGE_LANDING": 1.0,
+            "DAMAGE_STAND": 1.0,
+            "DAMAGE_STUN": 1.0,
+            "RUN": 1.0,
+            "START": 1.53
+          },
+          "seActiveEvents": {
+            "DAMAGE_DIE": [
+              {
+                "time": 0.03333,
+                "name": "SE_ACTIVE",
+                "string": "fx_damage_die_1"
+              },
+              {
+                "time": 0.33333,
+                "name": "SE_ACTIVE",
+                "string": "fx_damage_die_10"
+              }
+            ],
+            "START": [
+              {
+                "time": 0.1,
+                "name": "SE_ACTIVE",
+                "string": "fx_start_3"
+              },
+              {
+                "time": 0.2,
+                "name": "SE_ACTIVE",
+                "string": "fx_start_6"
+              },
+              {
+                "time": 0.26667,
+                "name": "SE_ACTIVE",
+                "string": "fx_start_8"
+              },
+              {
+                "time": 0.73333,
+                "name": "SE_ACTIVE",
+                "string": "fx_start_22"
+              },
+              {
+                "time": 0.76667,
+                "name": "SE_ACTIVE",
+                "string": "fx_start_23"
+              },
+              {
+                "time": 0.9,
+                "name": "SE_ACTIVE",
+                "string": "fx_start_27"
+              },
+              {
+                "time": 1.13,
+                "name": "SE_ACTIVE",
+                "string": "fx_start_34"
+              },
+              {
+                "time": 1.23,
+                "name": "SE_ACTIVE",
+                "string": "fx_start_37"
+              }
+            ]
+          }
+        },
+        "cutin": {
+          "dir": "assets/units/karin_wong/cutin",
+          "json": "assets/units/karin_wong/cutin/FX_SKILL_CUTIN_NKM_UNIT_C_DELTA_KYLE_AP.json",
+          "atlas": "assets/units/karin_wong/cutin/FX_SKILL_CUTIN_NKM_UNIT_C_DELTA_KYLE_AP.atlas",
+          "textures": [
+            "assets/units/karin_wong/cutin/FX_SKILL_CUTIN_NKM_UNIT_C_DELTA_KYLE_AP.png"
+          ],
+          "skeletonSize": {
+            "width": 5120,
+            "height": 6112.33
+          },
+          "animations": {
+            "BASE": 2.0
+          }
+        },
+        "illust": {
+          "dir": "assets/units/karin_wong/illust",
+          "json": "assets/units/karin_wong/illust/UNIT_ILLUST_C_DELTA_KYLE_AP.json",
+          "atlas": "assets/units/karin_wong/illust/UNIT_ILLUST_C_DELTA_KYLE_AP.atlas",
+          "textures": [
+            "assets/units/karin_wong/illust/UNIT_ILLUST_C_DELTA_KYLE_AP.png"
+          ],
+          "skeletonSize": {
+            "width": 3274.07,
+            "height": 4120.59
+          },
+          "skins": [
+            "default"
+          ],
+          "preferredCardSkin": "default",
+          "animations": {
+            "BASE": 4.33,
+            "DESPAIR": 4.0,
+            "HATE": 4.0,
+            "IDLE": 4.0,
+            "LAUGH": 4.0,
+            "NOANI": 1.0,
+            "PRIDE": 4.0,
+            "SERIOUS": 4.0,
+            "SERIOUS2": 4.0,
+            "SURPRISE": 4.0,
+            "TOUCH": 4.33
+          }
+        },
+        "emoticon": {
+          "id": "karin_wong_coffee",
+          "dir": "assets/emoticons/karin_wong_coffee",
+          "json": "assets/emoticons/karin_wong_coffee/EMOTICON_C_DELTA_KYLE_AP_COFFEE.json",
+          "atlas": "assets/emoticons/karin_wong_coffee/EMOTICON_C_DELTA_KYLE_AP_COFFEE.atlas",
+          "textures": [
+            "assets/emoticons/karin_wong_coffee/EMOTICON_C_DELTA_KYLE_AP_COFFEE.png"
+          ],
+          "skeletonSize": {
+            "width": 364.08,
+            "height": 418.86
+          },
+          "animations": {
+            "BASE": 2.53,
+            "BASE_END": 1.0
+          }
+        }
+      },
+      "animations": {
+        "ASTAND": 2.0,
+        "ATTACK1": 2.0,
+        "ATTACK1_AIR": 2.0,
+        "DAMAGE_A": 1.0,
+        "DAMAGE_AIR_DOWN": 1.0,
+        "DAMAGE_AIR_UP": 1.0,
+        "DAMAGE_B": 1.0,
+        "DAMAGE_DIE": 4.0,
+        "DAMAGE_DOWN": 1.0,
+        "DAMAGE_LANDING": 1.0,
+        "DAMAGE_STAND": 1.0,
+        "DAMAGE_STUN": 2.67,
+        "HYPER_SKILL1": 3.23,
+        "PASSIVE": 1.67,
+        "PASSIVE_END": 1.33,
+        "PASSIVE_LOOP": 2.5,
+        "RUN": 1.33,
+        "SKILL1": 1.5,
+        "START": 2.17
+      },
+      "seActiveEvents": {
+        "DAMAGE_DOWN": [
+          {
+            "time": 0.33333,
+            "name": "SE_ACTIVE",
+            "string": "fx_damage_down_10"
+          }
+        ],
+        "HYPER_SKILL1": [
+          {
+            "time": 0.33333,
+            "name": "SE_ACTIVE",
+            "string": "fx_hyper_skill1_10"
+          },
+          {
+            "time": 0.6,
+            "name": "SE_ACTIVE",
+            "string": "fx_hyper_skill1_18"
+          },
+          {
+            "time": 0.93333,
+            "name": "SE_ACTIVE",
+            "string": "fx_hyper_skill1_28"
+          },
+          {
+            "time": 2.07,
+            "name": "SE_ACTIVE",
+            "string": "fx_hyper_skill1_62"
+          },
+          {
+            "time": 2.17,
+            "name": "SE_ACTIVE",
+            "string": "fx_hyper_skill1_65"
+          }
+        ],
+        "PASSIVE": [
+          {
+            "time": 0.76667,
+            "name": "SE_ACTIVE",
+            "string": "fx_passive_23"
+          },
+          {
+            "time": 0.83333,
+            "name": "SE_ACTIVE",
+            "string": "fx_passive_25"
+          }
+        ],
+        "PASSIVE_END": [
+          {
+            "time": 0.43333,
+            "name": "SE_ACTIVE",
+            "string": "fx_passive_end_13"
+          }
+        ],
+        "PASSIVE_LOOP": [
+          {
+            "time": 2.03,
+            "name": "SE_ACTIVE",
+            "string": "fx_passive_loop_61"
+          }
+        ],
+        "SKILL1": [
+          {
+            "time": 0.5,
+            "name": "SE_ACTIVE",
+            "string": "fx_skill1_15"
+          }
+        ],
+        "START": [
+          {
+            "time": 0.43333,
+            "name": "SE_ACTIVE",
+            "string": "fx_start_13"
+          },
+          {
+            "time": 1.4,
+            "name": "SE_ACTIVE",
+            "string": "fx_start_42"
+          }
+        ]
+      },
+      "pvpKitNotes": "Sniper 4-cost chống mục tiêu trên không & mặt đất; khi vào trận triệu hồi tường chắn (UNIT_C_DELTA_KYLE_AP_WALL), có đòn đánh thường (ATTACK1 / ATTACK1_AIR), kỹ năng đẩy lùi khi địch áp sát (PASSIVE / PASSIVE_LOOP / PASSIVE_END), Special (SKILL1) và Ultimate (HYPER_SKILL1) kích hoạt cut-in."
+    },
+    {
+      "id": "karin_wong_awakened",
+      "displayName": "Karin Wong (Awakened / Antonov)",
+      "variant": "awakened",
+      "rarity": "ASSR",
+      "role": "Sniper",
+      "unitType": "Counter",
+      "deployCost": 6,
+      "targetType": "all",
+      "sourceCodename": "NKM_UNIT_DELTA_CA_KYLE_AP",
+      "sourceRepo": "AnhQun18/counterside_reader",
+      "assets": {
+        "spine": {
+          "dir": "assets/units/karin_wong_awakened/spine",
+          "json": "assets/units/karin_wong_awakened/spine/UNIT_DELTA_CA_KYLE_AP.json",
+          "atlas": "assets/units/karin_wong_awakened/spine/UNIT_DELTA_CA_KYLE_AP.atlas",
+          "textures": [
+            "assets/units/karin_wong_awakened/spine/UNIT_DELTA_CA_KYLE_AP.png"
+          ],
+          "extraShaderTextures": [
+            "assets/units/karin_wong_awakened/spine/UNIT_DELTA_CA_KYLE_AP_MASK.png",
+            "assets/units/karin_wong_awakened/spine/UNIT_DELTA_CA_KYLE_AP_PATTERN.png"
+          ],
+          "skeletonSize": {
+            "width": 1404.75,
+            "height": 1039.82
+          },
+          "skins": [
+            "default"
+          ]
+        },
+        "summon": {
+          "id": "karin_wong_awakened_summon",
+          "sourceCodename": "NKM_UNIT_DELTA_CA_KYLE_AP_SUMMON",
+          "dir": "assets/units/karin_wong_awakened/summon",
+          "json": "assets/units/karin_wong_awakened/summon/UNIT_DELTA_CA_KYLE_AP_SUMMON.json",
+          "atlas": "assets/units/karin_wong_awakened/summon/UNIT_DELTA_CA_KYLE_AP_SUMMON.atlas",
+          "textures": [
+            "assets/units/karin_wong_awakened/summon/UNIT_DELTA_CA_KYLE_AP_SUMMON.png"
+          ],
+          "extraShaderTextures": [
+            "assets/units/karin_wong_awakened/summon/CA_KYLE_AP_SUMMON_MASK.png"
+          ],
+          "skeletonSize": {
+            "width": 803.06,
+            "height": 1070.8
+          },
+          "skins": [
+            "default"
+          ],
+          "animations": {
+            "ASTAND": 2.0,
+            "DAMAGE_A": 1.0,
+            "DAMAGE_AIR_DOWN": 2.0,
+            "DAMAGE_AIR_UP": 2.0,
+            "DAMAGE_B": 1.0,
+            "DAMAGE_DIE": 5.0,
+            "DAMAGE_DOWN": 0.5,
+            "DAMAGE_LANDING": 2.0,
+            "DAMAGE_STAND": 2.0,
+            "DAMAGE_STUN": 2.0,
+            "RUN": 2.0,
+            "SKILL1": 2.0,
+            "START": 1.5
+          },
+          "seActiveEvents": {
+            "ASTAND": [
+              {
+                "time": 0.03333,
+                "name": "SE_ACTIVE",
+                "string": "fx_astand_1"
+              },
+              {
+                "time": 1,
+                "name": "SE_ACTIVE",
+                "string": "fx_astand_30"
+              }
+            ],
+            "DAMAGE_DIE": [
+              {
+                "time": 0.03333,
+                "name": "SE_ACTIVE",
+                "string": "fx_damage_die_1"
+              }
+            ],
+            "DAMAGE_DOWN": [
+              {
+                "time": 0.03333,
+                "name": "SE_ACTIVE",
+                "string": "fx_damage_down_1"
+              },
+              {
+                "time": 0.16667,
+                "name": "SE_ACTIVE",
+                "string": "fx_damage_down_5"
+              },
+              {
+                "time": 0.3,
+                "name": "SE_ACTIVE",
+                "string": "fx_damage_down_9"
+              }
+            ],
+            "DAMAGE_STUN": [
+              {
+                "time": 0.03333,
+                "name": "SE_ACTIVE",
+                "string": "fx_damage_stun_1"
+              }
+            ],
+            "SKILL1": [
+              {
+                "time": 0.03333,
+                "name": "SE_ACTIVE",
+                "string": "fx_skill1_1"
+              }
+            ],
+            "START": [
+              {
+                "time": 0.03333,
+                "name": "SE_ACTIVE",
+                "string": "fx_start_1"
+              },
+              {
+                "time": 0.16667,
+                "name": "SE_ACTIVE",
+                "string": "fx_start_5"
+              },
+              {
+                "time": 0.5,
+                "name": "SE_ACTIVE",
+                "string": "fx_start_15"
+              },
+              {
+                "time": 1.33,
+                "name": "SE_ACTIVE",
+                "string": "fx_start_40"
+              }
+            ]
+          }
+        },
+        "cutin": {
+          "dir": "assets/units/karin_wong_awakened/cutin",
+          "json": "assets/units/karin_wong_awakened/cutin/FX_SKILL_CUTIN_NKM_UNIT_DELTA_CA_KYLE_AP.json",
+          "atlas": "assets/units/karin_wong_awakened/cutin/FX_SKILL_CUTIN_NKM_UNIT_DELTA_CA_KYLE_AP.atlas",
+          "textures": [
+            "assets/units/karin_wong_awakened/cutin/FX_SKILL_CUTIN_NKM_UNIT_DELTA_CA_KYLE_AP.png"
+          ],
+          "skeletonSize": {
+            "width": 6028.31,
+            "height": 4835.66
+          },
+          "animations": {
+            "BASE": 2.0,
+            "IDLE": 3.33
+          }
+        },
+        "illust": {
+          "dir": "assets/units/karin_wong_awakened/illust",
+          "json": "assets/units/karin_wong_awakened/illust/UNIT_ILLUST_DELTA_CA_KYLE_AP.json",
+          "atlas": "assets/units/karin_wong_awakened/illust/UNIT_ILLUST_DELTA_CA_KYLE_AP.atlas",
+          "textures": [
+            "assets/units/karin_wong_awakened/illust/UNIT_ILLUST_DELTA_CA_KYLE_AP.png"
+          ],
+          "skeletonSize": {
+            "width": 6330.83,
+            "height": 6059.56
+          },
+          "skins": [
+            "default",
+            "ONLY_UNIT"
+          ],
+          "preferredCardSkin": "ONLY_UNIT",
+          "animations": {
+            "DESPAIR": 4.0,
+            "HATE": 4.0,
+            "IDLE": 4.0,
+            "LAUGH": 4.0,
+            "NOANI": 1.0,
+            "PRIDE": 4.0,
+            "SERIOUS": 4.0,
+            "SURPRISE": 4.0,
+            "TOUCH": 13.33
+          }
+        }
+      },
+      "animations": {
+        "ASTAND": 6.67,
+        "ATTACK1": 1.17,
+        "ATTACK1_AIR": 1.17,
+        "DAMAGE_A": 1.0,
+        "DAMAGE_AIR_DOWN": 1.0,
+        "DAMAGE_AIR_UP": 1.0,
+        "DAMAGE_B": 1.0,
+        "DAMAGE_DIE": 4.0,
+        "DAMAGE_DOWN": 1.0,
+        "DAMAGE_LANDING": 1.0,
+        "DAMAGE_STAND": 1.0,
+        "DAMAGE_STUN": 1.33,
+        "DODGE": 1.33,
+        "HYPER_SKILL1": 6.33,
+        "PASSIVE_END": 1.33,
+        "PASSIVE_LOOP": 1.0,
+        "PASSIVE_START": 2.0,
+        "RUN": 1.33,
+        "SKILL1": 1.67,
+        "START": 5.0
+      },
+      "seActiveEvents": {
+        "ASTAND": [
+          {
+            "time": 4.67,
+            "name": "SE_ACTIVE",
+            "string": "fx_astand_140"
+          }
+        ],
+        "ATTACK1": [
+          {
+            "time": 0.03333,
+            "name": "SE_ACTIVE",
+            "string": "fx_attack1_1"
+          },
+          {
+            "time": 0.33333,
+            "name": "SE_ACTIVE",
+            "string": "fx_attack1_10"
+          },
+          {
+            "time": 0.36667,
+            "name": "SE_ACTIVE",
+            "string": "fx_attack1_11"
+          },
+          {
+            "time": 0.76667,
+            "name": "SE_ACTIVE",
+            "string": "fx_attack1_23"
+          }
+        ],
+        "ATTACK1_AIR": [
+          {
+            "time": 0.03333,
+            "name": "SE_ACTIVE",
+            "string": "fx_attack1_air_1"
+          },
+          {
+            "time": 0.33333,
+            "name": "SE_ACTIVE",
+            "string": "fx_attack1_air_10"
+          },
+          {
+            "time": 0.36667,
+            "name": "SE_ACTIVE",
+            "string": "fx_attack1_air_11"
+          },
+          {
+            "time": 0.76667,
+            "name": "SE_ACTIVE",
+            "string": "fx_attack1_air_23"
+          }
+        ],
+        "DAMAGE_DIE": [
+          {
+            "time": 1.33,
+            "name": "SE_ACTIVE",
+            "string": "fx_damage_die_40"
+          }
+        ],
+        "DAMAGE_DOWN": [
+          {
+            "time": 0.56667,
+            "name": "SE_ACTIVE",
+            "string": "fx_damage_down_17"
+          }
+        ],
+        "DODGE": [
+          {
+            "time": 0.16667,
+            "name": "SE_ACTIVE",
+            "string": "fx_dodge_5"
+          },
+          {
+            "time": 0.23333,
+            "name": "SE_ACTIVE",
+            "string": "fx_dodge_7"
+          },
+          {
+            "time": 0.46667,
+            "name": "SE_ACTIVE",
+            "string": "fx_dodge_14"
+          }
+        ],
+        "HYPER_SKILL1": [
+          {
+            "time": 0.33333,
+            "name": "SE_ACTIVE",
+            "string": "fx_hyper_skill1_10"
+          },
+          {
+            "time": 1,
+            "name": "SE_ACTIVE",
+            "string": "fx_hyper_skill1_30"
+          },
+          {
+            "time": 1.07,
+            "name": "SE_ACTIVE",
+            "string": "fx_hyper_skill1_32"
+          },
+          {
+            "time": 1.23,
+            "name": "SE_ACTIVE",
+            "string": "fx_hyper_skill1_37"
+          },
+          {
+            "time": 1.5,
+            "name": "SE_ACTIVE",
+            "string": "fx_hyper_skill1_45"
+          },
+          {
+            "time": 1.57,
+            "name": "SE_ACTIVE",
+            "string": "fx_hyper_skill1_47"
+          },
+          {
+            "time": 2.33,
+            "name": "SE_ACTIVE",
+            "string": "fx_hyper_skill1_70"
+          },
+          {
+            "time": 4.7,
+            "name": "SE_ACTIVE",
+            "string": "fx_hyper_skill1_141"
+          }
+        ],
+        "PASSIVE_END": [
+          {
+            "time": 0.03333,
+            "name": "SE_ACTIVE",
+            "string": "fx_passive_end_1"
+          },
+          {
+            "time": 0.56667,
+            "name": "SE_ACTIVE",
+            "string": "fx_passive_end_17"
+          }
+        ],
+        "PASSIVE_START": [
+          {
+            "time": 0.16667,
+            "name": "SE_ACTIVE",
+            "string": "fx_passive_start_5"
+          },
+          {
+            "time": 0.7,
+            "name": "SE_ACTIVE",
+            "string": "fx_passive_start_21"
+          },
+          {
+            "time": 0.93333,
+            "name": "SE_ACTIVE",
+            "string": "fx_passive_start_28"
+          },
+          {
+            "time": 1.27,
+            "name": "SE_ACTIVE",
+            "string": "fx_passive_start_38"
+          },
+          {
+            "time": 1.97,
+            "name": "SE_ACTIVE",
+            "string": "fx_passive_start_59"
+          }
+        ],
+        "SKILL1": [
+          {
+            "time": 0.46667,
+            "name": "SE_ACTIVE",
+            "string": "fx_skill1_14"
+          }
+        ],
+        "START": [
+          {
+            "time": 0.06667,
+            "name": "SE_ACTIVE",
+            "string": "fx_start_2"
+          },
+          {
+            "time": 0.23333,
+            "name": "SE_ACTIVE",
+            "string": "fx_start_7"
+          },
+          {
+            "time": 0.5,
+            "name": "SE_ACTIVE",
+            "string": "fx_start_15"
+          },
+          {
+            "time": 0.83333,
+            "name": "SE_ACTIVE",
+            "string": "fx_start_25"
+          },
+          {
+            "time": 2,
+            "name": "SE_ACTIVE",
+            "string": "fx_start_60"
+          },
+          {
+            "time": 2.17,
+            "name": "SE_ACTIVE",
+            "string": "fx_start_65"
+          },
+          {
+            "time": 2.73,
+            "name": "SE_ACTIVE",
+            "string": "fx_start_82"
+          },
+          {
+            "time": 3,
+            "name": "SE_ACTIVE",
+            "string": "fx_start_90"
+          },
+          {
+            "time": 3.33,
+            "name": "SE_ACTIVE",
+            "string": "fx_start_100"
+          },
+          {
+            "time": 3.87,
+            "name": "SE_ACTIVE",
+            "string": "fx_start_116"
+          },
+          {
+            "time": 3.9,
+            "name": "SE_ACTIVE",
+            "string": "fx_start_117"
+          }
+        ]
+      },
+      "pvpKitNotes": "Awakened Sniper 6-cost tầm bắn cực xa (all-target), triển khai khiên/trụ chắn (UNIT_DELTA_CA_KYLE_AP_SUMMON), sở hữu animation né/lùi DODGE, chuỗi PASSIVE_START/LOOP/END, Special (SKILL1) và Ultimate xuyên tuyến (HYPER_SKILL1, 6.33s) kèm cut-in riêng."
+    }
+  ]
+}
