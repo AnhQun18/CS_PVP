@@ -30,9 +30,17 @@ export function stripRootTranslate(parsedJson: Record<string, unknown>): Record<
 export function waitForAssetManager(
   assetManager: spine.webgl.AssetManager,
   label: string,
+  onProgress?: (loaded: number, total: number) => void,
+  timeoutMs = 45000,
 ): Promise<void> {
+  const startedAt = Date.now();
   return new Promise((resolve, reject) => {
     const check = () => {
+      const loaded = assetManager.getLoaded();
+      const remaining = assetManager.getToLoad();
+      const total = loaded + remaining;
+      onProgress?.(loaded, total);
+
       if (assetManager.isLoadingComplete()) {
         if (assetManager.hasErrors()) {
           const errors = assetManager.getErrors();
@@ -42,9 +50,19 @@ export function waitForAssetManager(
         resolve();
         return;
       }
-      requestAnimationFrame(check);
+
+      if (Date.now() - startedAt > timeoutMs) {
+        reject(
+          new Error(
+            `Quá thời gian chờ tải Spine asset (${label}, đã nạp ${loaded}/${Math.max(1, total)})`,
+          ),
+        );
+        return;
+      }
+
+      window.setTimeout(check, 32);
     };
-    requestAnimationFrame(check);
+    window.setTimeout(check, 0);
   });
 }
 
@@ -87,21 +105,27 @@ export class SpineAssetLoader {
       }
     }
 
-    onProgress?.(0.15, `Đang tải ${sources.length} mô hình chiến đấu Spine 3.7.93...`);
+    onProgress?.(0.1, `Đang tải ${sources.length} mô hình chiến đấu Spine 3.7.93...`);
     for (const src of sources) {
       this.assetManager.loadText(src.jsonPath);
       this.assetManager.loadTextureAtlas(src.atlasPath);
     }
 
-    await waitForAssetManager(this.assetManager, 'combat-rigs');
-    onProgress?.(0.55, 'Đang giải mã Skeleton & AnimationState...');
+    await waitForAssetManager(this.assetManager, 'combat-rigs', (loaded, total) => {
+      const ratio = total > 0 ? loaded / total : 0;
+      onProgress?.(
+        0.1 + ratio * 0.72,
+        `Đang tải tài nguyên chiến đấu (${loaded}/${Math.max(1, total)})...`,
+      );
+    });
+    onProgress?.(0.86, 'Đang giải mã Skeleton & AnimationState...');
 
     for (const src of sources) {
       const rig = this.parseRig(src.id, src.jsonPath, src.atlasPath, 0.12, false);
       this.combatRigs.set(src.id, rig);
     }
 
-    onProgress?.(0.7, 'Đã sẵn sàng các mô hình chiến đấu');
+    onProgress?.(1, 'Đã sẵn sàng các mô hình chiến đấu');
   }
 
   public getCombatRig(id: EntityModelId): LoadedSpineRig {

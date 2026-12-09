@@ -3,7 +3,7 @@ import type { ManifestUnitEntry, UnitsManifest } from '../types/manifest';
 import { stripRootTranslate, waitForAssetManager } from './spineLoader';
 
 const FBO_WIDTH = 512;
-const FBO_HEIGHT = 680;
+const FBO_HEIGHT = 512;
 const CARD_WIDTH = 256;
 const CARD_HEIGHT = 340;
 
@@ -191,7 +191,19 @@ function renderPortraitFromFbo(
   drawCardBackdrop(cardCtx, unit, CARD_WIDTH, CARD_HEIGHT);
   cardCtx.imageSmoothingEnabled = true;
   cardCtx.imageSmoothingQuality = 'high';
-  cardCtx.drawImage(stagingCanvas, 0, 0, CARD_WIDTH, CARD_HEIGHT);
+  const srcWidth = Math.round(FBO_HEIGHT * (CARD_WIDTH / CARD_HEIGHT));
+  const srcX = Math.round((FBO_WIDTH - srcWidth) * 0.5);
+  cardCtx.drawImage(
+    stagingCanvas,
+    srcX,
+    0,
+    srcWidth,
+    FBO_HEIGHT,
+    0,
+    0,
+    CARD_WIDTH,
+    CARD_HEIGHT,
+  );
 
   return cardCanvas.toDataURL('image/png');
 }

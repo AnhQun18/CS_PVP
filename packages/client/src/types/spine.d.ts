@@ -149,6 +149,8 @@ declare namespace spine {
       loadTextureAtlas(path: string): void;
       get(path: string): unknown;
       isLoadingComplete(): boolean;
+      getLoaded(): number;
+      getToLoad(): number;
       hasErrors(): boolean;
       getErrors(): Record<string, string>;
       dispose(): void;

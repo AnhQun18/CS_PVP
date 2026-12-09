@@ -16,6 +16,7 @@ function copyStaticDirectoriesPlugin(dirs: string[]): Plugin {
           fs.cpSync(src, dest, { recursive: true });
         }
       }
+      fs.writeFileSync(path.resolve(outDir, '.nojekyll'), '');
     },
   };
 }

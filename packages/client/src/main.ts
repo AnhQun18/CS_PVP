@@ -22,14 +22,16 @@ const REJECT_MESSAGES: Record<DeployRejectReason, string> = {
   INVALID_UNIT: 'Nhân vật không hợp lệ',
 };
 
-function setLoadingProgress(percent: number, detail: string): void {
+function setLoadingProgress(percent: number, detail: string, isError = false): void {
   const bar = document.getElementById('loading-bar-fill');
   const text = document.getElementById('loading-detail');
   if (bar) {
     bar.style.width = `${Math.max(5, Math.min(100, percent))}%`;
+    bar.classList.toggle('is-error', isError);
   }
   if (text) {
     text.textContent = detail;
+    text.classList.toggle('is-error', isError);
   }
 }
 
@@ -43,6 +45,12 @@ function hideLoadingOverlay(): void {
 }
 
 async function bootstrap(): Promise<void> {
+  if (typeof spine === 'undefined' || !spine.webgl) {
+    throw new Error(
+      'Không nạp được runtime Spine 3.7.93 (runtime/spine-webgl.js). Hãy kiểm tra đường dẫn hoặc build của trang.',
+    );
+  }
+
   const viewportEl = document.getElementById('battlefield-viewport');
   const stageCanvas = document.getElementById('stage-canvas') as HTMLCanvasElement | null;
   const spineCanvas = document.getElementById('spine-canvas') as HTMLCanvasElement | null;
@@ -53,7 +61,7 @@ async function bootstrap(): Promise<void> {
     throw new Error('Thiếu phần tử DOM cốt lõi của chiến trường');
   }
 
-  setLoadingProgress(10, 'Đang đọc manifest tài nguyên nhân vật...');
+  setLoadingProgress(8, 'Đang đọc manifest tài nguyên nhân vật...');
   const manifestRes = await fetch('data/units.manifest.json');
   if (!manifestRes.ok) {
     throw new Error(`Không tải được data/units.manifest.json (${manifestRes.status})`);
@@ -65,16 +73,8 @@ async function bootstrap(): Promise<void> {
   const spineRenderer = new SpineBattlefieldRenderer(spineCanvas);
 
   await spineRenderer.loader.preloadCombatRigs(manifest, (fraction, message) => {
-    setLoadingProgress(15 + Math.round(fraction * 60), message);
+    setLoadingProgress(15 + Math.round(fraction * 80), message);
   });
-
-  setLoadingProgress(82, 'Đang dựng thẻ chân dung từ Illust Spine...');
-  const portraits = await bakeUnitPortraits(
-    spineRenderer.getGl(),
-    spineRenderer.getSceneRenderer(),
-    manifest,
-    '',
-  );
 
   let activeTeam: TeamId = 'blue';
   let selectedUid: number | null = null;
@@ -136,7 +136,6 @@ async function bootstrap(): Promise<void> {
       hud.showToast(message, tone);
     },
   });
-  controller.setPortraits(portraits);
 
   const hud = new Hud(hudRoot, manifest, {
     onTeamChange: (team) => {
@@ -185,7 +184,6 @@ async function bootstrap(): Promise<void> {
       controller.attachCard(cardEl, unitId);
     },
   });
-  hud.setPortraits(portraits);
 
   spineRenderer.setSeActiveListener((entry) => {
     hud.pushSeActiveLog(entry);
@@ -204,6 +202,21 @@ async function bootstrap(): Promise<void> {
 
   setLoadingProgress(100, 'Chiến trường đã sẵn sàng');
   hideLoadingOverlay();
+
+  // Bake card portraits asynchronously so combat battlefield is immediately playable
+  void bakeUnitPortraits(
+    spineRenderer.getGl(),
+    spineRenderer.getSceneRenderer(),
+    manifest,
+    '',
+  )
+    .then((portraits) => {
+      controller.setPortraits(portraits);
+      hud.setPortraits(portraits);
+    })
+    .catch((err) => {
+      console.warn('Không thể dựng ảnh thẻ bài từ Illust Spine:', err);
+    });
 
   let lastTime = performance.now();
   let accumulator = 0;
@@ -239,5 +252,9 @@ async function bootstrap(): Promise<void> {
 
 bootstrap().catch((err) => {
   console.error('Lỗi khởi động CS_PVP:', err);
-  setLoadingProgress(100, err instanceof Error ? err.message : 'Không thể khởi động ứng dụng');
+  setLoadingProgress(
+    100,
+    err instanceof Error ? err.message : 'Không thể khởi động ứng dụng',
+    true,
+  );
 });
