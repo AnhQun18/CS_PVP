@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>CS_PVP — Triển Khai Chiến Trường</title>
+    <meta
+      name="description"
+      content="Counter:Side Web PvP — Triển khai nhân vật Karin Wong &amp; Karin Wong (Awakened) trên chiến trường 2.5D Spine WebGL."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <div id="battlefield-viewport" aria-label="Khu vực chiến trường 2.5D">
+        <canvas id="stage-canvas"></canvas>
+        <canvas id="spine-canvas"></canvas>
+        <canvas id="overlay-canvas"></canvas>
+      </div>
+      <div id="hud-root"></div>
+      <div id="loading-overlay" role="status" aria-live="polite">
+        <div class="loading-panel">
+          <div class="loading-eyebrow">COUNTER:SIDE GAUNTLET ENGINE</div>
+          <h1 class="loading-title">Đang nạp tài nguyên chiến trường</h1>
+          <div class="loading-bar-track">
+            <div class="loading-bar-fill" id="loading-bar-fill"></div>
+          </div>
+          <p class="loading-detail" id="loading-detail">Khởi tạo Spine 3.7.93 WebGL...</p>
+        </div>
+      </div>
+    </div>
+    <script src="runtime/spine-webgl.js"></script>
+    <script type="module" src="/packages/client/src/main.ts"></script>
+  </body>
+</html>

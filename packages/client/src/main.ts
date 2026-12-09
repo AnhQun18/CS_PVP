@@ -1,0 +1,243 @@
+import './ui/styles.css';
+import {
+  BattleSim,
+  UNIT_SPECS,
+  type DeployRejectReason,
+  type PlayableUnitId,
+  type SimEvent,
+  type TeamId,
+} from '@cs-pvp/sim';
+import { DeployController } from './input/deployController';
+import { BattlefieldStage } from './renderer/battlefieldStage';
+import { computeCameraViewport, type CameraViewport } from './renderer/camera';
+import { bakeUnitPortraits } from './renderer/portraitBaker';
+import { SpineBattlefieldRenderer } from './renderer/spineBattlefieldRenderer';
+import type { UnitsManifest } from './types/manifest';
+import { Hud } from './ui/hud';
+
+const REJECT_MESSAGES: Record<DeployRejectReason, string> = {
+  INSUFFICIENT_DP: 'Không đủ DP để triển khai',
+  OUT_OF_ZONE: 'Ngoài vùng thả quân hợp lệ',
+  UNIT_CAP: 'Đã đạt giới hạn nhân vật trên sân',
+  INVALID_UNIT: 'Nhân vật không hợp lệ',
+};
+
+function setLoadingProgress(percent: number, detail: string): void {
+  const bar = document.getElementById('loading-bar-fill');
+  const text = document.getElementById('loading-detail');
+  if (bar) {
+    bar.style.width = `${Math.max(5, Math.min(100, percent))}%`;
+  }
+  if (text) {
+    text.textContent = detail;
+  }
+}
+
+function hideLoadingOverlay(): void {
+  const overlay = document.getElementById('loading-overlay');
+  if (!overlay) return;
+  overlay.classList.add('is-hidden');
+  window.setTimeout(() => {
+    overlay.style.display = 'none';
+  }, 280);
+}
+
+async function bootstrap(): Promise<void> {
+  const viewportEl = document.getElementById('battlefield-viewport');
+  const stageCanvas = document.getElementById('stage-canvas') as HTMLCanvasElement | null;
+  const spineCanvas = document.getElementById('spine-canvas') as HTMLCanvasElement | null;
+  const overlayCanvas = document.getElementById('overlay-canvas') as HTMLCanvasElement | null;
+  const hudRoot = document.getElementById('hud-root');
+
+  if (!viewportEl || !stageCanvas || !spineCanvas || !overlayCanvas || !hudRoot) {
+    throw new Error('Thiếu phần tử DOM cốt lõi của chiến trường');
+  }
+
+  setLoadingProgress(10, 'Đang đọc manifest tài nguyên nhân vật...');
+  const manifestRes = await fetch('data/units.manifest.json');
+  if (!manifestRes.ok) {
+    throw new Error(`Không tải được data/units.manifest.json (${manifestRes.status})`);
+  }
+  const manifest = (await manifestRes.json()) as UnitsManifest;
+
+  const sim = new BattleSim();
+  const stage = new BattlefieldStage(stageCanvas, overlayCanvas);
+  const spineRenderer = new SpineBattlefieldRenderer(spineCanvas);
+
+  await spineRenderer.loader.preloadCombatRigs(manifest, (fraction, message) => {
+    setLoadingProgress(15 + Math.round(fraction * 60), message);
+  });
+
+  setLoadingProgress(82, 'Đang dựng thẻ chân dung từ Illust Spine...');
+  const portraits = await bakeUnitPortraits(
+    spineRenderer.getGl(),
+    spineRenderer.getSceneRenderer(),
+    manifest,
+    '',
+  );
+
+  let activeTeam: TeamId = 'blue';
+  let selectedUid: number | null = null;
+  let camera: CameraViewport = computeCameraViewport(
+    viewportEl.clientWidth || window.innerWidth,
+    viewportEl.clientHeight || window.innerHeight,
+    sim.config.width,
+    sim.config.height,
+  );
+
+  const handleEvents = (events: SimEvent[]) => {
+    for (const ev of events) {
+      if (ev.type === 'UNIT_DEPLOYED') {
+        stage.triggerShockwave(ev.entity.x, ev.entity.laneY, ev.entity.team, false);
+        selectedUid = ev.entity.uid;
+        hud.setSelectedUid(selectedUid);
+      } else if (ev.type === 'SUMMON_SPAWNED') {
+        stage.triggerShockwave(ev.entity.x, ev.entity.laneY, ev.entity.team, true);
+      } else if (ev.type === 'DEPLOY_REJECTED') {
+        hud.showToast(REJECT_MESSAGES[ev.reason], 'warn');
+      } else if (ev.type === 'ENTITY_REMOVED' && ev.uid === selectedUid) {
+        selectedUid = null;
+        hud.setSelectedUid(null);
+      }
+    }
+  };
+
+  const controller = new DeployController(viewportEl, sim, {
+    getCamera: () => camera,
+    getSnapshot: () => sim.getSnapshot(),
+    getActiveTeam: () => activeTeam,
+    onTeamToggle: () => {
+      activeTeam = activeTeam === 'blue' ? 'red' : 'blue';
+      hud.setActiveTeam(activeTeam);
+      hud.showToast(
+        activeTeam === 'blue' ? 'Chuyển sang Phe Xanh (bên trái)' : 'Chuyển sang Phe Đỏ (bên phải)',
+        'info',
+      );
+    },
+    onDeployAttempt: (team, unitId, x, laneY) => {
+      const events = sim.dispatch({
+        type: 'DEPLOY_UNIT',
+        team,
+        unitId,
+        x,
+        laneY,
+      });
+      handleEvents(events);
+      return events.some((ev) => ev.type === 'UNIT_DEPLOYED');
+    },
+    onSelectEntity: (uid) => {
+      selectedUid = uid;
+      hud.setSelectedUid(uid);
+    },
+    onArmChange: (unitId) => {
+      hud.setArmedUnitId(unitId);
+    },
+    onToast: (message, tone) => {
+      hud.showToast(message, tone);
+    },
+  });
+  controller.setPortraits(portraits);
+
+  const hud = new Hud(hudRoot, manifest, {
+    onTeamChange: (team) => {
+      activeTeam = team;
+      hud.setActiveTeam(team);
+    },
+    onToggleUnlimitedDp: () => {
+      const current = sim.getSnapshot().options.unlimitedDp;
+      sim.dispatch({ type: 'SET_OPTIONS', unlimitedDp: !current });
+    },
+    onToggleHoldPosition: () => {
+      const current = sim.getSnapshot().options.holdPosition;
+      sim.dispatch({ type: 'SET_OPTIONS', holdPosition: !current });
+    },
+    onToggleAutoSummon: () => {
+      const current = sim.getSnapshot().options.autoSummon;
+      sim.dispatch({ type: 'SET_OPTIONS', autoSummon: !current });
+    },
+    onClearField: () => {
+      handleEvents(sim.dispatch({ type: 'CLEAR_FIELD' }));
+      hud.showToast('Đã dọn sạch chiến trường', 'info');
+    },
+    onRemoveEntity: (uid) => {
+      handleEvents(sim.dispatch({ type: 'REMOVE_ENTITY', uid }));
+    },
+    onTriggerAnim: (uid, animName) => {
+      sim.dispatch({ type: 'TRIGGER_ANIM', uid, animName });
+    },
+    onPlayCutin: async (unitId: PlayableUnitId) => {
+      try {
+        hud.showToast(`Đang nạp Cut-in ${UNIT_SPECS[unitId].shortName}...`, 'info');
+        const rig = await spineRenderer.loader.loadCutinRig(manifest, unitId);
+        if (!rig) {
+          hud.showToast('Không có dữ liệu Cut-in', 'warn');
+          return;
+        }
+        spineRenderer.playCutin(rig, UNIT_SPECS[unitId].displayName);
+      } catch (err) {
+        hud.showToast(
+          err instanceof Error ? err.message : 'Lỗi phát Skill Cut-in',
+          'warn',
+        );
+      }
+    },
+    attachCard: (cardEl, unitId) => {
+      controller.attachCard(cardEl, unitId);
+    },
+  });
+  hud.setPortraits(portraits);
+
+  spineRenderer.setSeActiveListener((entry) => {
+    hud.pushSeActiveLog(entry);
+  });
+
+  const handleResize = () => {
+    const cssW = viewportEl.clientWidth || window.innerWidth;
+    const cssH = viewportEl.clientHeight || window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    camera = computeCameraViewport(cssW, cssH, sim.config.width, sim.config.height);
+    stage.resize(cssW, cssH, dpr);
+    spineRenderer.resize(cssW, cssH, dpr);
+  };
+  handleResize();
+  window.addEventListener('resize', handleResize);
+
+  setLoadingProgress(100, 'Chiến trường đã sẵn sàng');
+  hideLoadingOverlay();
+
+  let lastTime = performance.now();
+  let accumulator = 0;
+  const fixedDt = sim.config.fixedDt;
+
+  const tickFrame = (now: number) => {
+    const rawDt = Math.min((now - lastTime) / 1000, 0.05);
+    lastTime = now;
+    accumulator += rawDt;
+
+    while (accumulator >= fixedDt) {
+      const stepEvents = sim.step(fixedDt);
+      handleEvents(stepEvents);
+      accumulator -= fixedDt;
+    }
+
+    stage.updateEffects(rawDt);
+
+    const snapshot = sim.getSnapshot();
+    const preview = controller.getPreviewState();
+    const cutinActive = spineRenderer.isCutinPlaying();
+
+    stage.renderStage(camera, snapshot, sim.config, preview, cutinActive);
+    spineRenderer.render(camera, snapshot, rawDt);
+    stage.renderOverlay(camera, snapshot, preview, selectedUid, spineRenderer.getActiveCutinLabel());
+    hud.update(snapshot);
+
+    requestAnimationFrame(tickFrame);
+  };
+
+  requestAnimationFrame(tickFrame);
+}
+
+bootstrap().catch((err) => {
+  console.error('Lỗi khởi động CS_PVP:', err);
+  setLoadingProgress(100, err instanceof Error ? err.message : 'Không thể khởi động ứng dụng');
+});

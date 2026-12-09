@@ -1,0 +1,9 @@
+{
+  "name": "@cs-pvp/client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@cs-pvp/sim": "*"
+  }
+}
